@@ -36,6 +36,7 @@ from verification.reproduce_first import (
     split_pytest_command,
     with_junit,
 )
+from verification.test_integrity import IntegrityResult, check_test_integrity, integrity_mode
 from verification.docker_tests import (
     IsolationConfigError,
     container_command,
@@ -66,6 +67,7 @@ class CodingVerificationResult:
     changed_line_coverage: Optional[Dict[str, Any]] = None
     reproduction: Optional[Dict[str, Any]] = None
     mutation: Optional[Dict[str, Any]] = None
+    test_integrity: Optional[Dict[str, Any]] = None
 
 
 _EDIT_REQUEST = re.compile(
@@ -124,7 +126,29 @@ def project_python(workspace: Path) -> str:
         relative = Path(folder) / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         if (workspace / relative).is_file():
             return str(relative)
+    # A git worktree (attempts, parallel subtasks, trials) has no virtualenv of its own
+    main_checkout = _main_checkout(workspace)
+    if main_checkout is not None:
+        for folder in (".venv", "venv"):
+            interpreter = main_checkout / folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            if interpreter.is_file():
+                return f'"{interpreter}"'
     return "python"
+
+
+def _main_checkout(workspace: Path) -> Optional[Path]:
+    """The main checkout when `workspace` is the root of a linked git worktree, else None."""
+    marker = workspace / ".git"
+    try:
+        if not marker.is_file():  # a normal checkout has a .git directory
+            return None
+        git_dir = Path(marker.read_text(encoding="utf-8").strip().removeprefix("gitdir:").strip())
+    except OSError:
+        return None
+    # <main>/.git/worktrees/<name>; submodules point elsewhere
+    if git_dir.parent.name != "worktrees" or git_dir.parent.parent.name != ".git":
+        return None
+    return git_dir.parent.parent.parent
 
 
 def detect_project_test_runner(workspace: Optional[str] = None) -> Dict[str, Any]:
@@ -412,6 +436,34 @@ class CodingVerifier:
         """
         Evaluates whether the coding task satisfies all completion requirements.
         """
+        result = self._verify_task(task_goal, auto_run_tests)
+        if not result.passed or not task_requires_edits(task_goal):
+            return result
+        return self._apply_integrity_check(result)
+
+    def _apply_integrity_check(self, result: CodingVerificationResult) -> CodingVerificationResult:
+        """Records whether the change weakened existing tests; rejects only in "require" mode."""
+        workspace = Path(self.workspace).resolve()
+        mode, problem = integrity_mode(load_project_settings(workspace))
+        if mode == "off":
+            return result
+        try:
+            integrity = IntegrityResult("not_checked", problem) if problem else check_test_integrity(workspace)
+        except (OSError, subprocess.SubprocessError) as error:
+            integrity = IntegrityResult("not_checked", str(error)[:200])
+        result.test_integrity = integrity.to_dict()
+        if mode == "require" and integrity.status == "weakened":
+            result.passed = False
+            result.requires_action = True
+            result.message = (
+                "COMPLETION GATE REJECTED: The tests pass, but this change weakened existing tests "
+                "(test_integrity is \"require\"):\n"
+                + "\n".join(f"- {finding.describe()}" for finding in integrity.findings)
+                + "\nRestore these tests and fix the code instead, then complete again."
+            )
+        return result
+
+    def _verify_task(self, task_goal: str, auto_run_tests: bool) -> CodingVerificationResult:
         requires_edits = task_requires_edits(task_goal)
         if not requires_edits:
             return CodingVerificationResult(

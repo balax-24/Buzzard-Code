@@ -86,6 +86,18 @@ def build_evidence_report(verification: Any, workspace: str, approved: int, deni
         else:
             lines.append(f"- ○ Mutation check: not checked ({mutation.get('reason') or 'unknown reason'})")
 
+    integrity = getattr(verification, "test_integrity", None)
+    if isinstance(integrity, dict):
+        findings = integrity.get("findings") or []
+        if integrity.get("status") == "weakened":
+            shown = "; ".join(f"`{item['path']}` {item['detail']}" for item in findings[:5])
+            more = f"; and {len(findings) - 5} more" if len(findings) > 5 else ""
+            lines.append(f"- ⚠ Test integrity: existing tests were weakened: {shown}{more}")
+        elif integrity.get("status") == "intact":
+            lines.append("- ✓ Test integrity: no existing test was removed, skipped or weakened")
+        else:
+            lines.append(f"- ○ Test integrity: not checked ({integrity.get('reason') or 'unknown reason'})")
+
     lint_status = getattr(verification, "lint_status", "not configured")
     lint_mark = {"passed": "✓", "issues found": "⚠"}.get(lint_status, "○")
     lines.append(f"- {lint_mark} Lint: {lint_status}")
