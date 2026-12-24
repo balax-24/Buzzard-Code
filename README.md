@@ -6,7 +6,9 @@
 
 <p align="center"><b>Understand. Plan. Build. Verify. Secure.</b></p>
 
-<p align="center">A terminal coding agent that cannot call a task done until the code proves it.</p>
+<p align="center">Put your coding agents on trial. A terminal coding agent, and a judge for all the others,<br>that cannot call a task done until the code proves it.</p>
+
+<p align="center"><a href="https://balax-24.github.io/Buzzard-Code/"><b>Website</b></a></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-8b5cf6"></a>
@@ -19,6 +21,8 @@
 
 ## Contents
 
+- [Put your coding agents on trial](#put-your-coding-agents-on-trial)
+- [Use the gate from another agent (MCP)](#use-the-gate-from-another-agent-mcp)
 - [Why Buzzard exists](#why-buzzard-exists)
 - [See it work](#see-it-work)
 - [How it works](#how-it-works)
@@ -33,6 +37,51 @@
 - [How it was built](#how-it-was-built)
 - [Scope and limitations](#scope-and-limitations)
 - [Roadmap](#roadmap)
+
+## Put your coding agents on trial
+
+Give one task to several coding agents, or point Buzzard at branches that already exist. **Every solution's tests run against every other solution's code**, and you see exactly where they disagree.
+
+```bash
+uvx --with pytest --from git+https://github.com/balax-24/Buzzard-Code buzzard trial --demo
+```
+
+That holds a real trial on a small example. It needs [uv](https://docs.astral.sh/uv/) and git, but no agent, model or API key.
+
+<p align="center"><img src="docs/assets/trial.png" alt="A case file with the verdict Hung jury: two solutions pass every test they ran but contradict each other, and a third deleted the test it broke" width="760"></p>
+
+In this example all three solutions pass their own tests. One deleted a test it broke. The other two are both verified and still give different answers, because the task never said which was right.
+
+```bash
+buzzard trial "Fix the refund rounding bug" --agent claude --agent codex
+buzzard trial "Fix the refund rounding bug" --agent buzzard --agent mine="my-agent {prompt}"
+buzzard trial --branch fix-a --branch fix-b
+```
+
+1. Each solution starts from the same files in its own git worktree. Your project is not touched unless you add `--apply`.
+2. The completion gate runs the project's tests on each one, and reports existing tests that were removed, skipped or weakened.
+3. The original tests, and every solution's own tests, run against every other solution. This makes no model calls.
+4. A fixed rule decides: a **winner**, a **hung jury** when verified solutions contradict each other, or **no winner**. No model judges.
+
+Every trial saves a self-contained HTML case file you can attach to a pull request.
+
+**Limits:** agreement is evidence, not proof. Cross-examination needs pytest for now; in other projects the gate decides alone. Worktrees are not a sandbox: agents and tests run as you, and Buzzard lists them and asks first. Trials are tested with scripted agents, not yet with each real tool, so a built-in command may need replacing with your own.
+
+## Use the gate from another agent (MCP)
+
+`buzzard mcp` is an MCP server, so another coding agent can check its work before it says "done":
+
+```json
+{"mcpServers": {"buzzard": {"command": "buzzard", "args": ["mcp"]}}}
+```
+
+| Tool | What it does |
+|---|---|
+| `verify_changes` | Runs the completion gate and returns PASSED or REJECTED with the Evidence Report |
+| `check_test_integrity` | Lists existing tests the changes removed, skipped or weakened; runs nothing |
+| `trial_branches` | Holds a trial between branches |
+
+The server works on one folder, chosen when it starts (`--workspace`), and no tool accepts a path.
 
 ## Why Buzzard exists
 
@@ -130,6 +179,7 @@ The two highlighted boxes are deterministic code. The model cannot talk its way 
 - Approval for every edit and command, showing the exact change
 - Optional session approval, for file edits or one exact command. Commands with shell operators, dangerous patterns and MCP calls always ask
 - Evidence Report after each task: tests run, files changed, approvals given and what was not checked, plus a warning when no test changed
+- Test integrity: the report names existing tests that a change removed, skipped or left with fewer assertions; `test_integrity` can make the gate reject them
 - Lint results from the project's Ruff or ESLint setup, reported without blocking
 - `/plan` mode: edits and commands are refused in code
 - `/undo` for the agent's file edits, which refuses if you changed the file afterwards
@@ -320,7 +370,7 @@ Nothing is approved unless a flag allows it. Exit code 0 means the task complete
 | `BUZZARD_FALLBACK_MODELS` | Comma-separated backup models, tried in order |
 | `BUZZARD_TEST_TIMEOUT` | Seconds the gate waits for tests (default 300) |
 | `BUZZARD_BUDGET_USD` | Stop a task when estimated session cost reaches this amount |
-| `.buzzard/project.json` | Per-project `test_command` and `test_timeout` (the command still needs approval), plus `coverage` (`auto`/`off`), `reproduce_first` (`warn`/`require`/`off`), `mutation_check` (`off`/`warn`/`require`) and `mutation_max` |
+| `.buzzard/project.json` | Per-project `test_command` and `test_timeout` (the command still needs approval), plus `coverage` (`auto`/`off`), `reproduce_first` (`warn`/`require`/`off`), `mutation_check` (`off`/`warn`/`require`) `mutation_max`, and `test_integrity` (`warn`/`require`/`off`) |
 | `task_budget` in your config | Limits for a coding task: `max_tokens`, `max_usd`, `max_minutes`, `max_turns` |
 | `model.subagent` in your config | A different `provider/model` for subagents |
 | `model.prompt_caching` in your config | `false` turns off Anthropic prompt caching |
@@ -415,8 +465,8 @@ The tests include end-to-end runs that drive the real loop, tools and terminal a
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/balax-24-buzzard-code-kdftvv?v=eed5bffaa0d5b781622441be5d6b26f2)](https://m8ven.ai/mcp/balax-24-buzzard-code-kdftvv?s=readme)
 
-> **Work in progress:** this independent trust score for the Buzzard Code MCP server is being improved (tool annotations and handler error handling are next).
+> **Work in progress:** this independent score was made before Buzzard had an MCP server of its own. `buzzard mcp` now provides one, with annotated tools and error results; the score has not been updated since.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), copyright Balaharish Saravanan

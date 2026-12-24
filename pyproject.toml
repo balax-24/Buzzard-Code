@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Buzzard Code — terminal coding agent that must prove its work"
 readme = "README.md"
 authors = [
-    { name = "balax-24", email = "balaharish0202@gmail.com" }
+    { name = "Balaharish Saravanan", email = "balaharish0202@gmail.com" }
 ]
 license = "MIT"
 requires-python = ">=3.12"
