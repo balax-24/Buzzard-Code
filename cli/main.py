@@ -343,6 +343,20 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
             click.echo(f"Applied {result.winner}'s changes to your project.")
     raise click.exceptions.Exit({"winner": 0, "hung_jury": 3}.get(result.verdict, 1))
 
+@main.command(name="mcp")
+@click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
+              help="The only project the server works on (defaults to the current directory).")
+def mcp_cmd(workspace):
+    """
+    Serve Buzzard's completion gate to other coding agents as an MCP server on stdio.
+
+    \b
+    claude mcp add buzzard -- buzzard mcp
+    """
+    from runtime.mcp_server import serve
+
+    raise click.exceptions.Exit(serve(workspace or Path.cwd()))
+
 @main.command(name="verify")
 @click.argument("bundle", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
