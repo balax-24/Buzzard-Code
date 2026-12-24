@@ -92,7 +92,7 @@ _STYLE = """
 @media(prefers-color-scheme:dark){:root{--bg:#0e0d14;--card:#171520;--ink:#f0eef6;--soft:#a8a3b8;--line:#2f2b3c;
 --accent:#b794ff;--good:#6fd6a8;--goodbg:#12352a;--bad:#ff9a9f;--badbg:#431c22;--mid:#f0c465;--midbg:#3a2d10}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",sans-serif}
-main{max-width:1040px;margin:0 auto;padding:40px 20px 64px}code,td,th.m,.t{font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+main{max-width:1040px;margin:0 auto;padding:40px 20px 64px}code,td,th.m,.t{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-variant-ligatures:none}th.m{white-space:nowrap}
 header{border-bottom:3px solid var(--ink);padding-bottom:24px}.id{font-size:14px;color:var(--soft)}
 h1{font-size:clamp(34px,7vw,64px);line-height:1.02;letter-spacing:-.03em;margin:12px 0;overflow-wrap:anywhere}
 h2{font-size:22px;margin:44px 0 14px}p{max-width:70ch;margin:8px 0}.soft{color:var(--soft)}
@@ -149,12 +149,12 @@ def render_html(result: TrialResult) -> str:
             parts.append(
                 f'<article><span class="tag {style}">{escape(_RULINGS[item.ruling])}</span>'
                 f'<div class="t">{escape(_test_name(item.test))}</div>'
-                f"<div>Written by <code>{escape(item.witness)}</code>. Fails on "
+                f"<div>From <code>{escape(item.witness)}</code>. Fails on "
                 f"<code>{escape(', '.join(item.contradicted_by))}</code>.</div>"
                 f"<pre>{escape(item.message or 'no message')}</pre></article>")
         if len(result.contradictions) > MAX_LISTED:
             parts.append(f"<p>{len(result.contradictions) - MAX_LISTED} more are listed in case.json.</p>")
-    weakened: List[str] = [f"<li><code>{escape(item.name)}</code>: {escape(finding['path'])}: {escape(finding['detail'])}</li>"
+    weakened: List[str] = [f"<li><code>{escape(item.name)}</code>: {escape(finding['path'])}: {escape(finding['detail'].replace('`', ''))}</li>"
                            for item in result.contestants for finding in item.weakened_tests]
     if weakened:
         parts.append(f"<h2>Changes to existing tests</h2><ul>{''.join(weakened)}</ul>")
