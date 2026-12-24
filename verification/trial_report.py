@@ -67,7 +67,7 @@ def render_text(result: TrialResult) -> str:
         if contestant.changed_files:
             coverage = "" if contestant.coverage_percent is None else f", {contestant.coverage_percent}% of changed lines tested"
             lines.append(f"  {'':<{width}}  {contestant.changed_lines} changed lines, "
-                         f"{contestant.proving_tests} new proving tests{coverage}")
+                         f"{contestant.proving_tests} new proving test{'' if contestant.proving_tests == 1 else 's'}{coverage}")
     if result.cross_examined:
         lines += ["", "Cross-examination (tests down, solutions across)"]
         accused = [contestant.name for contestant in result.contestants if contestant.changed_files]

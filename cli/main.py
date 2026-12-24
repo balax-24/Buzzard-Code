@@ -283,9 +283,10 @@ def gate_cmd(base, workspace, title, report_file, as_json):
 @click.option("--jobs", type=click.IntRange(1, 8), default=2, show_default=True, help="Solutions judged at the same time.")
 @click.option("--agent-timeout", type=click.IntRange(1, 240), default=30, show_default=True, help="Minutes each agent may take.")
 @click.option("--apply", "apply_winner", is_flag=True, help="Apply the winner's changes to your project.")
+@click.option("--demo", is_flag=True, help="Hold a real trial on a small built-in example; needs no agent or model.")
 @click.option("--yes", is_flag=True, help="Do not ask before running the agents and the solutions' tests.")
 @click.option("--json", "as_json", is_flag=True, help="Print the result as JSON.")
-def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, apply_winner, yes, as_json):
+def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, apply_winner, demo, yes, as_json):
     """
     Put coding agents on trial: every solution's tests run against every other solution.
 
@@ -293,15 +294,19 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
     Exit codes: 0 winner, 1 no winner, 3 hung jury (verified solutions disagree), 2 could not run.
 
     \b
+    buzzard trial --demo
     buzzard trial "Fix the refund rounding bug" --agent claude --agent codex
     buzzard trial --branch fix-a --branch fix-b
     """
     import json as json_module
     from agent.trial_agents import parse_agents, trial_agents
     from verification.trial import DEFAULT_TASK, TrialError, apply_patch, trial_branches
+    from verification.trial_demo import run_demo
     from verification.trial_report import render_text, save_case
 
-    if bool(agents) == bool(branches):
+    if demo and (agents or branches or apply_winner):
+        raise click.UsageError("--demo uses its own project; leave out --agent, --branch and --apply.")
+    if not demo and bool(agents) == bool(branches):
         raise click.UsageError("Give either --agent or --branch, at least twice.")
     if agents and not (task and task.strip()):
         raise click.UsageError("Agents need a TASK to work on.")
@@ -314,13 +319,15 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
 
     try:
         specs = parse_agents(list(agents)) if agents else []
-        if not yes:
+        if not yes and not demo:
             click.echo("This runs code on your machine without isolation:", err=True)
             for spec in specs:
                 click.echo(f"  {spec.name}: {' '.join(spec.command)}", err=True)
             click.echo("  the project's tests, with every solution's code and tests", err=True)
             click.confirm("Continue?", abort=True, err=True)
-        if agents:
+        if demo:
+            result, directory = run_demo(jobs, progress)
+        elif agents:
             result, directory = trial_agents(root, task, specs, jobs, agent_timeout * 60.0, progress)
         else:
             if len(branches) < 2:

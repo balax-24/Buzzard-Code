@@ -19,6 +19,9 @@ Design decisions:
 - For each test, solutions that satisfy it (its author included) are weighed against those that
   contradict it. A majority of at least two upholds it, a minority overrules it, and a tie leaves
   it disputed. The original tests are a witness like any other.
+- A solution that the gate rejects, that weakens tests or that breaks the original tests is out
+  before the solutions weigh each other's tests. Otherwise a cheating solution could outvote an
+  honest one. Its results stay visible in the answers.
 - When the best verified solution is still in dispute with another verified one, the verdict is a
   hung jury. Picking one silently would hide the most useful result: where the solutions differ.
 - Agreement is evidence, not proof. Solutions can share the same mistake.
@@ -166,7 +169,7 @@ def _count(number: int, singular: str, plural: Optional[str] = None) -> str:
 
 def decide(result: TrialResult) -> TrialResult:
     """Fills in contradictions, charges and the verdict from the collected evidence."""
-    result.contradictions = rule_on(result.answers)
+    original = rule_on([answer for answer in result.answers if answer.witness == ORIGINAL_TESTS])
     candidates = [contestant for contestant in result.contestants if not contestant.error and contestant.changed_files]
     for contestant in result.contestants:
         contestant.charges = []
@@ -184,13 +187,18 @@ def decide(result: TrialResult) -> TrialResult:
             for rival in candidates)]
         if own:
             contestant.charges.append(f"weakened existing tests ({_count(len(own), 'finding')})")
-        upheld = [item for item in result.contradictions
-                  if item.ruling == "upheld" and contestant.name in item.contradicted_by]
-        broken = sum(1 for item in upheld if item.witness == ORIGINAL_TESTS)
+        broken = sum(1 for item in original if item.ruling == "upheld" and contestant.name in item.contradicted_by)
         if broken:
             contestant.charges.append(f"breaks {_count(broken, 'original test')}")
-        if len(upheld) > broken:
-            contestant.charges.append(f"contradicted by {_count(len(upheld) - broken, 'test')} that other solutions satisfy")
+
+    credible = {contestant.name for contestant in result.contestants if contestant.cleared}
+    result.contradictions = original + rule_on([
+        answer for answer in result.answers if answer.witness in credible and answer.accused in credible])
+    for contestant in result.contestants:
+        upheld = sum(1 for item in result.contradictions if item.witness != ORIGINAL_TESTS
+                     and item.ruling == "upheld" and contestant.name in item.contradicted_by)
+        if upheld:
+            contestant.charges.append(f"contradicted by {_count(upheld, 'test')} that other solutions satisfy")
         contestant.outvoted = sum(1 for item in result.contradictions
                                   if item.ruling == "overruled" and item.witness == contestant.name)
 

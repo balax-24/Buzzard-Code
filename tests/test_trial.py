@@ -75,6 +75,14 @@ def test_disputes_between_lower_ranked_solutions_do_not_hang_the_jury():
     assert ruled(group, answers("b", a="na", c="no")).winner == "a"
 
 
+def test_a_cheating_solution_cannot_outvote_an_honest_one():
+    group = [solution("honest"), solution("rival", gate_passed=False), solution("cheat")]
+    evidence = answers("honest", rival="no", cheat="no") + answers(ORIGINAL_TESTS, honest="yes", rival="yes", cheat="no")
+    result = ruled(group, evidence)
+    assert result.winner == "honest" and group[0].outvoted == 0
+    assert [item.witness for item in result.contradictions] == [ORIGINAL_TESTS]
+
+
 def test_charges_and_ranking():
     group = [solution("tampers", weakened_tests=[{"path": "t.py", "test": "x", "detail": "removed"}]),
              solution("unproven", proving_tests=0, changed_lines=1), solution("proven", changed_lines=9),
@@ -207,6 +215,15 @@ def test_cli_asks_first_and_reports_bad_input(repo):
     assert missing.exit_code == 2 and "not a branch or commit" in missing.output
 
 
+def test_the_demo_is_a_real_trial_with_a_cheat_and_a_hung_jury():
+    run = CliRunner().invoke(main, ["trial", "--demo", "--json"])
+    assert run.exit_code == 3, run.output
+    data = json.loads(run.stdout)
+    assert [item["cleared"] for item in data["contestants"]] == [True, True, False]
+    assert data["contestants"][2]["gate_passed"] and "weakened existing tests (1 finding)" in data["contestants"][2]["charges"]
+    assert sum(item["ruling"] == "disputed" for item in data["contradictions"]) == 2
+
+
 def test_projects_without_pytest_are_judged_by_the_gate_only(repo):
     (repo / ".buzzard" / "project.json").write_text(json.dumps({"test_command": "git --version"}), encoding="utf-8")
     git(repo, "commit", "-qam", "other runner")
@@ -269,7 +286,7 @@ def test_worktrees_use_the_main_checkouts_virtualenv(repo):
 
 def test_the_case_file_escapes_everything_and_loads_nothing():
     evil = "<script>alert(1)</script>"
-    group = [solution("a"), solution("b", weakened_tests=[{"path": evil, "test": "x", "detail": evil}])]
+    group = [solution("a"), solution("b"), solution("c", weakened_tests=[{"path": evil, "test": "x", "detail": evil}])]
     result = ruled(group, [Answer("a", "b", evil, "contradicts", evil)])
     result.task = evil
     page = render_html(result)
