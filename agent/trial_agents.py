@@ -45,7 +45,8 @@ _NAME = re.compile(r"^[A-Za-z0-9][\w.-]{0,39}$")
 def _own_command() -> List[str]:
     if getattr(sys, "frozen", False):
         return [sys.executable]
-    return [sys.executable, "-m", "cli.main"]
+    # -P: the agent starts in the project, whose own packages must not shadow Buzzard's
+    return [sys.executable, "-P", "-m", "cli.main"]
 
 
 PRESETS: Dict[str, List[str]] = {

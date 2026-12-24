@@ -260,6 +260,15 @@ def test_agent_specifications():
         parse_agents(["claude"])
 
 
+def test_the_buzzard_agent_is_not_shadowed_by_the_projects_packages(tmp_path):
+    for package in ("cli", "security_agent"):
+        (tmp_path / package).mkdir()
+        (tmp_path / package / "__init__.py").write_text("raise SystemExit('shadowed')\n", encoding="utf-8")
+    command = [*PRESETS["buzzard"][:PRESETS["buzzard"].index("exec")], "--version"]
+    run = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0 and "Buzzard Code" in run.stdout, run.stdout + run.stderr
+
+
 def test_a_missing_agent_fails_before_any_agent_runs(repo):
     with pytest.raises(TrialError, match="not installed"):
         trial_agents(repo, "Fix it", parse_agents(["a=no-such-agent-xyz {prompt}", "b=no-such-agent-xyz {prompt}"]))
