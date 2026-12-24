@@ -18,6 +18,7 @@ WORKER = r'''
 import json, sys, time
 from pathlib import Path
 task, workspace = sys.argv[1], Path(sys.argv[2])
+started = time.time()
 time.sleep(float(sys.argv[3]))
 name, _, text = task.partition("=")
 if name == "fail":
@@ -25,6 +26,8 @@ if name == "fail":
     sys.exit(1)
 (workspace / name).write_text(text + "\n", encoding="utf-8")
 print(json.dumps({"status": "completed", "finalAnswer": "edited " + name}))
+if float(sys.argv[3]):
+    Path(__file__).with_name(name + ".times").write_text(json.dumps([started, time.time()]), encoding="utf-8")
 '''
 
 
@@ -67,8 +70,9 @@ def test_three_subtasks_run_concurrently_and_merge(repo):
     result = run_parallel(root, ["a.py=alpha", "b.py=beta", "c.py=gamma"], workers(worker, 3.0), gate(seen=seen))
     assert result.status == "completed" and result.applied and result.gate_passed, render(result)
     assert all(item.seconds >= 3.0 for item in result.subtasks)
-    # three 3-second subtasks in parallel: well under the 9 s they would take one after another
-    assert result.seconds < 7.5, result.seconds
+    # All three were running at the same moment. Total time would also measure git and the machine's load.
+    times = [json.loads(worker.with_name(f"{name}.times").read_text(encoding="utf-8")) for name in ("a.py", "b.py", "c.py")]
+    assert max(started for started, _ in times) < min(ended for _, ended in times), times
     assert seen == [{"a.py": "alpha\n", "b.py": "beta\n", "c.py": "gamma\n"}]  # the gate saw the merged result
     assert [(root / name).read_text(encoding="utf-8") for name in ("a.py", "b.py", "c.py")] == ["alpha\n", "beta\n", "gamma\n"]
     assert not any((Path(item) for item in git(root, "worktree", "list").splitlines()[1:]))  # worktrees removed
