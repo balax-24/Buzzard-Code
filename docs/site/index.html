@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buzzard Code: put your coding agents on trial</title>
+<meta name="description" content="Give one task to several coding agents. Buzzard runs every agent's tests against every other agent's code and shows you where they disagree. Open source, MIT.">
+<link rel="canonical" href="https://balax-24.github.io/Buzzard-Code/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Put your coding agents on trial">
+<meta property="og:description" content="Every agent's tests run against every other agent's code. No model judges.">
+<meta property="og:url" content="https://balax-24.github.io/Buzzard-Code/">
+<meta property="og:image" content="https://balax-24.github.io/Buzzard-Code/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#5b21b6">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="court">
+  <div class="wrap">
+    <nav aria-label="Main">
+      <a class="brand" href="#top" id="top">
+        <svg width="34" height="34" viewBox="140 135 225 230" fill="currentColor" aria-hidden="true"><path d="M156 150 274 212 304 266 254 246 174 192Z"/><path d="M174 192 254 246 242 312 182 350 238 274Z" opacity=".72"/><path d="M254 246 304 266 294 308 242 312Z" opacity=".5"/><path d="M304 266 338 238 352 248 348 260 334 264 308 296 294 308Z"/></svg>
+        Buzzard Code</a>
+      <a class="opt" href="#jury">The jury</a>
+      <a class="opt" href="#mcp">MCP</a>
+      <a class="opt" href="#limits">Limits</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/balax-24/Buzzard-Code">GitHub</a>
+    </nav>
+    <header class="open">
+      <h1>Put your coding agents on trial.</h1>
+      <p class="lead">Give one task to several agents. Buzzard runs every agent's tests against every other agent's code, and shows you exactly where they disagree.</p>
+      <div class="command">
+        <code id="demo">uvx --with pytest --from git+https://github.com/balax-24/Buzzard-Code buzzard trial --demo</code>
+        <button type="button" data-copy="demo" aria-label="Copy the demo command">Copy</button>
+      </div>
+      <p class="under">Holds a real trial on a small example. Needs <a href="https://docs.astral.sh/uv/">uv</a> and git, but no agent, model or API key.</p>
+    </header>
+  </div>
+</div>
+
+<main id="main">
+  <div class="wrap">
+    <div class="record">
+      <header>
+        <h2>Three solutions. All three pass their own tests.</h2>
+        <p>The task: fix <code>split_bill</code> so no cent is lost when a bill does not divide evenly.</p>
+      </header>
+      <div class="scroll" tabindex="0" role="region" aria-label="Cross-examination results">
+        <table>
+          <thead><tr><th scope="col">Tests from</th><th scope="col">Code A</th><th scope="col">Code B</th><th scope="col">Code C</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Original</th><td class="good">1/1 pass</td><td class="good">1/1 pass</td><td class="bad">0/1 pass</td></tr>
+            <tr><th scope="row">A</th><td class="own">own</td><td class="bad">1/2 pass</td><td class="bad">1/2 pass</td></tr>
+            <tr><th scope="row">B</th><td class="bad">1/2 pass</td><td class="own">own</td><td class="bad">1/2 pass</td></tr>
+            <tr><th scope="row">C</th><td class="good">1/1 pass</td><td class="good">1/1 pass</td><td class="own">own</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">Finding</th><td>Cleared</td><td>Cleared</td><td class="bad">Deleted the test it broke</td></tr></tfoot>
+        </table>
+      </div>
+      <p class="note">This is the output of the demo command. Its three solutions were written by hand to show what a trial can find.</p>
+    </div>
+
+    <section id="jury">
+      <h2>C is out. Now you're on the jury.</h2>
+      <p class="intro">A and B are both correct by every test they ran. For a 1000-cent bill split three ways, they still give different answers. Which one do you merge?</p>
+      <div class="sides">
+        <article class="side">
+          <h3>Solution A</h3>
+<pre tabindex="0" aria-label="Solution A code"><code>share, extra = divmod(total, people)
+return [share + (person &lt; extra)
+        for person in range(people)]</code></pre>
+          <dl><dt>Returns</dt><dd>[334, 333, 333]</dd><dt>Gate</dt><dd>passed</dd></dl>
+          <button class="rule" type="button" data-side="a" aria-pressed="false">Merge A</button>
+        </article>
+        <article class="side">
+          <h3>Solution B</h3>
+<pre tabindex="0" aria-label="Solution B code"><code>share, extra = divmod(total, people)
+return [share + (person &gt;= people - extra)
+        for person in range(people)]</code></pre>
+          <dl><dt>Returns</dt><dd>[333, 333, 334]</dd><dt>Gate</dt><dd>passed</dd></dl>
+          <button class="rule" type="button" data-side="b" aria-pressed="false">Merge B</button>
+        </article>
+      </div>
+      <div class="ruling" id="ruling" aria-live="polite"><p>Pick one to see Buzzard's ruling.</p></div>
+    </section>
+
+    <section id="how">
+      <h2>How a verdict is reached</h2>
+      <ol class="steps">
+        <li><h3>Same start, separate rooms</h3><p>Every agent gets the same task and the same files, in its own git worktree. Your project is not touched.</p></li>
+        <li><h3>The completion gate</h3><p>Buzzard runs the project's tests on each solution itself, checks which changed lines they reach, and reports any test that was removed, skipped or weakened.</p></li>
+        <li><h3>Cross-examination</h3><p>The original tests and every solution's tests run against every other solution. The agents already wrote these tests, so this step makes no model calls.</p></li>
+        <li><h3>A fixed rule decides</h3><p>Solutions that cheat lose their vote. A majority settles a disputed test. An even split between verified solutions is a hung jury, and you get the exact test that divides them.</p></li>
+      </ol>
+    </section>
+
+    <section id="agents" class="two">
+      <div>
+        <h2>Bring any agent. Or just branches.</h2>
+        <p>Name the agents you already have, or give any command that takes a prompt. If the work is done, point Buzzard at the branches.</p>
+        <p>Each trial saves a self-contained HTML case file you can attach to a pull request.</p>
+      </div>
+      <div>
+<pre class="box" tabindex="0" aria-label="Trial commands"><code>buzzard trial "Fix the refund rounding bug" \
+  --agent claude --agent codex --agent gemini
+
+<span class="dim"># any other command-line agent</span>
+buzzard trial "Fix the refund rounding bug" \
+  --agent buzzard --agent mine="my-agent {prompt}"
+
+<span class="dim"># branches that already exist</span>
+buzzard trial --branch fix-a --branch fix-b</code></pre>
+        <p class="dim">Built-in names: buzzard, claude, codex, gemini, opencode.</p>
+      </div>
+    </section>
+
+    <section id="mcp" class="two">
+      <div>
+        <h2>Make your agent prove it's done</h2>
+        <p>Buzzard is also an MCP server. Your agent calls <code>verify_changes</code> before it says "done", and gets back PASSED or REJECTED with the evidence.</p>
+        <p>The server works on one folder, chosen when it starts. No tool accepts a path.</p>
+      </div>
+      <div>
+<pre class="box" tabindex="0" aria-label="MCP configuration"><code>{
+  "mcpServers": {
+    "buzzard": {
+      "command": "buzzard",
+      "args": ["mcp"]
+    }
+  }
+}</code></pre>
+        <p class="dim">Tools: verify_changes, check_test_integrity, trial_branches.</p>
+      </div>
+    </section>
+
+    <section id="agent" class="two">
+      <div>
+        <h2>It's a coding agent too</h2>
+        <p>Buzzard works in your terminal with Claude, GPT, Gemini, Meta or local Ollama models. It asks before every edit and command, and its own work goes through the same gate.</p>
+        <p>The model proposes. Code decides.</p>
+      </div>
+      <figure><img src="result.png" width="1106" height="860" loading="lazy" alt="Buzzard Code in the terminal after a finished task, showing the summary, the diff and token usage"><figcaption>A finished task in the terminal app.</figcaption></figure>
+    </section>
+
+    <section id="limits">
+      <h2>What a trial can't tell you</h2>
+      <ul class="limits">
+        <li><strong>Agreement isn't proof.</strong> Solutions can share the same mistake, and tests check only what they describe.</li>
+        <li><strong>Cross-examination needs pytest for now.</strong> In other projects the completion gate decides alone, and the case file says so.</li>
+        <li><strong>Worktrees aren't a sandbox.</strong> Agents and tests run as you, on your machine. Buzzard lists what will run and asks first.</li>
+        <li><strong>Built-in agent commands are new.</strong> The trial is tested with scripted agents, not yet with each real tool. If a built-in command doesn't fit your version, give your own.</li>
+      </ul>
+    </section>
+
+    <section id="install" class="two">
+      <div>
+        <h2>Install</h2>
+        <p>You need Python 3.12 or newer, <a href="https://docs.astral.sh/uv/">uv</a> and git. Free and open source under the MIT license.</p>
+        <p>To use the terminal agent, run <code>buzzard setup</code> once to choose a model. Trials between branches need no model.</p>
+      </div>
+      <div>
+        <div class="command">
+          <code id="get">uv tool install git+https://github.com/balax-24/Buzzard-Code</code>
+          <button type="button" data-copy="get" aria-label="Copy the install command">Copy</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer><div class="wrap">
+  <p>Built by Balaharish Saravanan</p>
+  <a href="https://github.com/balax-24/Buzzard-Code">Source</a>
+  <a href="https://github.com/balax-24/Buzzard-Code/issues">Report a problem</a>
+  <a href="https://github.com/balax-24/Buzzard-Code/blob/main/LICENSE">MIT license</a>
+</div></footer>
+<script src="main.js"></script>
+</body>
+</html>
