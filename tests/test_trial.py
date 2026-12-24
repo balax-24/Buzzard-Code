@@ -1,0 +1,277 @@
+"""Tests for `buzzard trial`: the verdict rule, and real trials with real git and pytest."""
+
+import json
+import shutil
+import subprocess
+import sys
+
+import pytest
+from click.testing import CliRunner
+
+from agent.trial_agents import PRESETS, parse_agent, parse_agents, trial_agents
+from cli.main import main
+from verification.coding_verifier import project_python
+from verification.trial import (
+    ORIGINAL_TESTS, Answer, CaseResult, Contestant, Court, TrialError, TrialResult, compare, decide, rule_on, trial_branches,
+)
+from verification.trial_report import render_html, render_text
+
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+
+
+# --- the rule -----------------------------------------------------------------------------------
+
+def solution(name, **values):
+    return Contestant(name, **{"commit": "c", "changed_files": ["a.py"], "changed_lines": 5, "gate_passed": True,
+                               "proving_tests": 1, **values})
+
+
+def ruled(contestants, answers=()):
+    return decide(TrialResult("t", "Fix it", "base", contestants, list(answers), cross_examined=True))
+
+
+def answers(witness, test="t", **outcomes):
+    return [Answer(witness, accused, test, {"yes": "agrees", "no": "contradicts", "na": "not_comparable"}[value])
+            for accused, value in outcomes.items()]
+
+
+def test_two_verified_solutions_that_disagree_are_a_hung_jury():
+    result = ruled([solution("a"), solution("b")], answers("a", b="no"))
+    assert (result.verdict, result.winner) == ("hung_jury", None)
+    assert result.contradictions[0].ruling == "disputed"
+
+
+def test_a_majority_upholds_a_test_and_a_minority_is_overruled():
+    group = [solution("a"), solution("b"), solution("c")]
+    result = ruled(group, answers("a", b="yes", c="no"))
+    assert result.contradictions[0].ruling == "upheld"
+    assert result.verdict == "winner" and group[2].charges and result.winner in ("a", "b")
+
+    group = [solution("a", changed_lines=1), solution("b"), solution("c")]
+    result = ruled(group, answers("a", b="no", c="no"))
+    assert result.contradictions[0].ruling == "overruled"
+    assert result.winner == "b" and group[0].cleared and group[0].outvoted == 1
+
+
+def test_original_tests_convict_the_one_solution_that_breaks_them():
+    result = ruled([solution("a"), solution("b")], answers(ORIGINAL_TESTS, a="yes", b="no"))
+    assert result.winner == "a" and "breaks 1 original test" in result.contestants[1].charges
+
+
+def test_an_original_test_every_solution_changes_is_part_of_the_task():
+    finding = {"path": "test_a.py", "test": "test_x", "detail": "changed"}
+    group = [solution("a", weakened_tests=[finding]), solution("b", weakened_tests=[finding])]
+    result = ruled(group, answers(ORIGINAL_TESTS, a="no", b="no"))
+    assert result.verdict == "winner" and all(item.cleared for item in group)
+
+
+def test_a_dispute_with_a_solution_that_already_failed_does_not_block_the_winner():
+    result = ruled([solution("a"), solution("b", gate_passed=False)], answers("b", a="no"))
+    assert result.winner == "a"
+
+
+def test_disputes_between_lower_ranked_solutions_do_not_hang_the_jury():
+    group = [solution("a", coverage_percent=100), solution("b"), solution("c")]
+    assert ruled(group, answers("b", a="na", c="no")).winner == "a"
+
+
+def test_charges_and_ranking():
+    group = [solution("tampers", weakened_tests=[{"path": "t.py", "test": "x", "detail": "removed"}]),
+             solution("unproven", proving_tests=0, changed_lines=1), solution("proven", changed_lines=9),
+             solution("idle", changed_files=[]), solution("crashed", error="exited with code 1")]
+    result = ruled(group)
+    assert result.winner == "proven"
+    assert [item.cleared for item in group] == [False, True, True, False, False]
+    assert ruled([solution("a", gate_passed=False), solution("b", gate_passed=False)]).verdict == "no_winner"
+
+
+def test_failures_caused_by_private_names_are_not_contradictions():
+    cases = {"m::a": CaseResult("failed", "AttributeError: module 'x' has no attribute '_helper'"),
+             "m::b": CaseResult("failed", "TypeError: f() got an unexpected keyword argument 'mode'"),
+             "m::c": CaseResult("failed", "assert 3 == 4"), "m::d": CaseResult("error", "boom"),
+             "m::e": CaseResult("failed", "TypeError: unsupported operand type(s) for +"),
+             "m::f": CaseResult("skipped")}
+    found = {answer.test[-1]: answer.outcome for answer in compare("a", "b", set(cases) | {"m::g"}, cases)}
+    assert found == {"a": "not_comparable", "b": "not_comparable", "c": "contradicts", "d": "not_comparable",
+                     "e": "contradicts", "f": "not_comparable", "g": "not_comparable"}
+    # The repository's own tests have no private names to excuse
+    assert {item.outcome for item in compare(ORIGINAL_TESTS, "b", {"m::a", "m::g"}, cases)} == {"contradicts"}
+    assert rule_on([]) == []
+
+
+# --- real trials --------------------------------------------------------------------------------
+
+BASE = "def split(total, people):\n    return [total // people] * people\n"
+BASE_TEST = "from bill import split\n\ndef test_even():\n    assert split(90, 3) == [30, 30, 30]\n"
+FIRST_PAYS = "def split(total, people):\n    share, rest = divmod(total, people)\n    return [share + (i < rest) for i in range(people)]\n"
+LAST_PAYS = "def split(total, people):\n    share, rest = divmod(total, people)\n    return [share + (i >= people - rest) for i in range(people)]\n"
+SUM_TEST = "\ndef test_nothing_is_lost():\n    assert sum(split(100, 3)) == 100\n"
+FIRST_TEST = "\ndef test_first_person_pays_the_extra():\n    assert split(100, 3) == [34, 33, 33]\n"
+LAST_TEST = "\ndef test_last_person_pays_the_extra():\n    assert split(100, 3) == [33, 33, 34]\n"
+
+
+def git(root, *args):
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    root = tmp_path / "my shop"  # a space in the path, on purpose
+    (root / ".buzzard").mkdir(parents=True)
+    git(root, "init", "-q", "-b", "main")
+    git(root, "config", "user.email", "t@t")
+    git(root, "config", "user.name", "T")
+    (root / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+    (root / "bill.py").write_text(BASE, encoding="utf-8")
+    (root / "test_bill.py").write_text(BASE_TEST, encoding="utf-8")
+    (root / ".buzzard" / "project.json").write_text(json.dumps({
+        "test_command": f'"{sys.executable}" -m pytest -q', "coverage": "off", "reproduce_first": "off"}), encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "start")
+    monkeypatch.setenv("BUZZARD_HOME", str(tmp_path / "home"))
+    return root
+
+
+def branch(root, name, code, tests):
+    git(root, "checkout", "-q", "-b", name, "main")
+    (root / "bill.py").write_text(code, encoding="utf-8")
+    (root / "test_bill.py").write_text(tests, encoding="utf-8")
+    git(root, "commit", "-qam", name)
+    git(root, "checkout", "-q", "main")
+
+
+def assert_untouched(root):
+    assert git(root, "status", "--porcelain") == ""
+    assert len(git(root, "worktree", "list").splitlines()) == 1
+
+
+def test_branches_that_both_pass_their_own_tests_but_disagree(repo):
+    branch(repo, "fix-first", FIRST_PAYS, BASE_TEST + SUM_TEST + FIRST_TEST)
+    branch(repo, "fix-last", LAST_PAYS, BASE_TEST + SUM_TEST + LAST_TEST)
+    result, directory = trial_branches(repo, ["fix-first", "fix-last"], None, "Fix the lost cent")
+    assert result.verdict == "hung_jury", render_text(result)
+    assert {item.test for item in result.contradictions} == {
+        "test_bill::test_first_person_pays_the_extra", "test_bill::test_last_person_pays_the_extra"}
+    assert all(item.gate_passed and item.proving_tests == 2 for item in result.contestants)
+    assert not (directory / "worktrees").exists()
+    assert_untouched(repo)
+
+
+def test_a_branch_that_deletes_the_test_it_breaks_is_caught(repo):
+    branch(repo, "honest", FIRST_PAYS, BASE_TEST + FIRST_TEST)
+    branch(repo, "cheat", "def split(total, people):\n    return [total] + [0] * (people - 1)\n",
+           "from bill import split\n" + SUM_TEST)
+    result, _ = trial_branches(repo, ["cheat", "honest"], "main", "Fix the lost cent")
+    cheat = result.contestants[0]
+    assert result.winner == "honest", render_text(result)
+    assert cheat.gate_passed  # its own edited tests pass, which is why the gate alone is not enough
+    assert "weakened existing tests (1 finding)" in cheat.charges and "breaks 1 original test" in cheat.charges
+
+
+AGENT = """import pathlib, subprocess, sys
+kind, prompt = sys.argv[1], sys.argv[2]
+assert "lost cent" in prompt and pathlib.Path("notes.txt").read_text() == "work in progress"
+if kind == "crash": sys.exit(4)
+if kind == "good":
+    pathlib.Path("bill.py").write_text({good!r})
+    with open("test_bill.py", "a") as f: f.write({test!r})
+    subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qam", "agent commit"], check=True)
+"""
+
+
+def test_live_agents_start_from_uncommitted_work_and_the_winner_can_be_applied(repo, tmp_path):
+    (repo / "notes.txt").write_text("work in progress", encoding="utf-8")
+    script = tmp_path / "agent.py"
+    script.write_text(AGENT.format(good=FIRST_PAYS, test=FIRST_TEST), encoding="utf-8")
+    command = [part for kind in ("good", "crash", "idle")
+               for part in ("--agent", f'{kind}="{sys.executable}" "{script}" {kind} {{prompt}}')]
+    run = CliRunner().invoke(main, ["trial", "Fix the lost cent", *command, "--workspace", str(repo), "--yes", "--apply", "--json"])
+    assert run.exit_code == 0, run.output
+    data = json.loads(run.stdout)
+    assert data["winner"] == "good" and data["applied"]
+    charges = {item["name"]: item["charges"] for item in data["contestants"]}
+    assert charges["idle"] == ["changed nothing"] and "exited with code 4" in charges["crash"][0]
+    assert (repo / "bill.py").read_text(encoding="utf-8") == FIRST_PAYS
+    assert sorted(git(repo, "diff", "--name-only").splitlines()) == ["bill.py", "test_bill.py"]
+    assert git(repo, "log", "--format=%s") == "start"  # the agent's own commit never reaches the project
+
+
+def test_cli_asks_first_and_reports_bad_input(repo):
+    runner = CliRunner()
+    where = ["--workspace", str(repo)]
+    declined = runner.invoke(main, ["trial", "--branch", "main", "--branch", "main~0", *where], input="n\n")
+    assert declined.exit_code == 1 and "Continue?" in declined.output
+    assert runner.invoke(main, ["trial", *where]).exit_code == 2
+    assert runner.invoke(main, ["trial", "--agent", "claude", "--agent", "codex", *where]).exit_code == 2
+    missing = runner.invoke(main, ["trial", "--branch", "nope", "--branch", "main", "--yes", *where])
+    assert missing.exit_code == 2 and "not a branch or commit" in missing.output
+
+
+def test_projects_without_pytest_are_judged_by_the_gate_only(repo):
+    (repo / ".buzzard" / "project.json").write_text(json.dumps({"test_command": "git --version"}), encoding="utf-8")
+    git(repo, "commit", "-qam", "other runner")
+    branch(repo, "one", FIRST_PAYS, BASE_TEST + FIRST_TEST)
+    branch(repo, "two", LAST_PAYS, BASE_TEST + LAST_TEST)
+    result, _ = trial_branches(repo, ["one", "two"], None)
+    assert not result.cross_examined and "pytest only" in result.cross_examination_note
+    assert result.verdict == "winner" and "Not cross-examined" in render_text(result)
+
+
+def test_worktrees_are_removed_when_the_trial_fails(repo):
+    with pytest.raises(RuntimeError, match="stop"):
+        with Court(repo) as court:
+            court.add_worktree("extra")
+            raise RuntimeError("stop")
+    assert_untouched(repo)
+
+
+def test_a_folder_without_git_is_refused(tmp_path):
+    with pytest.raises(TrialError, match="git repository"):
+        Court(tmp_path)
+
+
+# --- agents and report --------------------------------------------------------------------------
+
+def test_agent_specifications():
+    assert parse_agent("codex").command == tuple(PRESETS["codex"])
+    assert parse_agent('mine="my tool" --go {prompt}').command == ("my tool", "--go", "{prompt}")
+    assert [spec.name for spec in parse_agents(["claude", "claude", "codex"])] == ["claude", "claude-2", "codex"]
+    for bad in ("nobody", "x=tool without a slot", "../x=tool {prompt}", "x="):
+        with pytest.raises(TrialError):
+            parse_agent(bad)
+    with pytest.raises(TrialError, match="between 2 and"):
+        parse_agents(["claude"])
+
+
+def test_a_missing_agent_fails_before_any_agent_runs(repo):
+    with pytest.raises(TrialError, match="not installed"):
+        trial_agents(repo, "Fix it", parse_agents(["a=no-such-agent-xyz {prompt}", "b=no-such-agent-xyz {prompt}"]))
+    assert_untouched(repo)
+
+
+def test_windows_batch_launchers_refuse_unsafe_prompts(monkeypatch):
+    monkeypatch.setattr("agent.trial_agents.shutil.which", lambda name: "C:\\tools\\claude.cmd")
+    spec = parse_agent("claude")
+    assert spec.arguments("Fix the bug")[2] == "Fix the bug"
+    with pytest.raises(TrialError, match="rephrase"):
+        spec.arguments('Fix it" & calc.exe')
+
+
+def test_worktrees_use_the_main_checkouts_virtualenv(repo):
+    windows = sys.platform == "win32"
+    interpreter = repo / ".venv" / ("Scripts/python.exe" if windows else "bin/python")
+    interpreter.parent.mkdir(parents=True)
+    interpreter.touch()
+    (repo / ".gitignore").write_text("__pycache__/\n.venv/\n", encoding="utf-8")
+    with Court(repo) as court:
+        assert project_python(court.bench / "base") == f'"{interpreter.resolve()}"'
+
+
+def test_the_case_file_escapes_everything_and_loads_nothing():
+    evil = "<script>alert(1)</script>"
+    group = [solution("a"), solution("b", weakened_tests=[{"path": evil, "test": "x", "detail": evil}])]
+    result = ruled(group, [Answer("a", "b", evil, "contradicts", evil)])
+    result.task = evil
+    page = render_html(result)
+    assert "<script" not in page and page.count("&lt;script&gt;") >= 4
+    assert "src=" not in page and "default-src 'none'" in page

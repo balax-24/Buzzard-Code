@@ -272,6 +272,77 @@ def gate_cmd(base, workspace, title, report_file, as_json):
         click.echo(comment_body(result))
     raise click.exceptions.Exit(0 if result.passed else 1)
 
+@main.command(name="trial")
+@click.argument("task", required=False)
+@click.option("--agent", "agents", multiple=True,
+              help='A coding agent: buzzard, claude, codex, gemini, opencode, or name="command {prompt}". Repeat for each.')
+@click.option("--branch", "branches", multiple=True, help="An existing branch or commit to judge instead. Repeat for each.")
+@click.option("--base", default=None, help="Starting point for --branch (defaults to where the branches split).")
+@click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
+              help="Project folder (defaults to the current directory).")
+@click.option("--jobs", type=click.IntRange(1, 8), default=2, show_default=True, help="Solutions judged at the same time.")
+@click.option("--agent-timeout", type=click.IntRange(1, 240), default=30, show_default=True, help="Minutes each agent may take.")
+@click.option("--apply", "apply_winner", is_flag=True, help="Apply the winner's changes to your project.")
+@click.option("--yes", is_flag=True, help="Do not ask before running the agents and the solutions' tests.")
+@click.option("--json", "as_json", is_flag=True, help="Print the result as JSON.")
+def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, apply_winner, yes, as_json):
+    """
+    Put coding agents on trial: every solution's tests run against every other solution.
+
+    The completion gate, the original tests and cross-examination decide; no model judges.
+    Exit codes: 0 winner, 1 no winner, 3 hung jury (verified solutions disagree), 2 could not run.
+
+    \b
+    buzzard trial "Fix the refund rounding bug" --agent claude --agent codex
+    buzzard trial --branch fix-a --branch fix-b
+    """
+    import json as json_module
+    from agent.trial_agents import parse_agents, trial_agents
+    from verification.trial import DEFAULT_TASK, TrialError, apply_patch, trial_branches
+    from verification.trial_report import render_text, save_case
+
+    if bool(agents) == bool(branches):
+        raise click.UsageError("Give either --agent or --branch, at least twice.")
+    if agents and not (task and task.strip()):
+        raise click.UsageError("Agents need a TASK to work on.")
+    if agents and base:
+        raise click.UsageError("--base is for --branch; agents start from your current files.")
+    root = workspace or Path.cwd()
+
+    def progress(message: str) -> None:
+        click.secho(f"  {message}", fg="bright_black", err=True)
+
+    try:
+        specs = parse_agents(list(agents)) if agents else []
+        if not yes:
+            click.echo("This runs code on your machine without isolation:", err=True)
+            for spec in specs:
+                click.echo(f"  {spec.name}: {' '.join(spec.command)}", err=True)
+            click.echo("  the project's tests, with every solution's code and tests", err=True)
+            click.confirm("Continue?", abort=True, err=True)
+        if agents:
+            result, directory = trial_agents(root, task, specs, jobs, agent_timeout * 60.0, progress)
+        else:
+            if len(branches) < 2:
+                raise TrialError("a trial needs at least two branches")
+            result, directory = trial_branches(root, list(branches), base, task or DEFAULT_TASK, jobs, progress)
+        case_file = save_case(result, directory)
+        applied = False
+        if apply_winner and result.winner:
+            apply_patch(root, result.patches[result.winner])
+            applied = True
+    except TrialError as error:
+        click.secho(f"The trial could not finish: {error}", fg="red", err=True)
+        raise click.exceptions.Exit(2)
+    if as_json:
+        click.echo(json_module.dumps({**result.to_dict(), "case_file": str(case_file), "applied": applied}, indent=2))
+    else:
+        click.echo(render_text(result))
+        click.echo(f"\nCase file: {case_file}")
+        if applied:
+            click.echo(f"Applied {result.winner}'s changes to your project.")
+    raise click.exceptions.Exit({"winner": 0, "hung_jury": 3}.get(result.verdict, 1))
+
 @main.command(name="verify")
 @click.argument("bundle", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,

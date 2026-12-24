@@ -460,9 +460,10 @@ class ControlledHostSandbox(SandboxProvider):
     - Rejection of commands matching privilege escalation and destructive patterns
     - Detailed exit code and error tracking
     """
-    def __init__(self, workspace: Optional[str] = None):
+    def __init__(self, workspace: Optional[str] = None, extra_env: Optional[Dict[str, str]] = None):
         self.image = "controlled-host"
         self._custom_workspace = workspace
+        self._extra_env = dict(extra_env or {})
 
     def execute(self, command: str, timeout: float = 60.0, tool_name: str = "terminal.execute") -> Dict[str, Any]:
         # 1. Check Kill Switch
@@ -532,7 +533,7 @@ class ControlledHostSandbox(SandboxProvider):
                     stderr=stderr_file,
                     stdin=subprocess.DEVNULL,
                     cwd=target_ws,
-                    env=_scrubbed_host_env(),
+                    env={**_scrubbed_host_env(), **self._extra_env},
                     start_new_session=os.name != "nt",
                 )
                 timed_out = False
