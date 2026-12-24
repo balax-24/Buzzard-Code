@@ -97,6 +97,16 @@ class CodePropertyGraph:
         self.calls: List[CallEdge] = []
         self.data_flows: List[DataFlowEdge] = []
 
+    def close(self) -> None:
+        """Releases the database file. Symbols already loaded stay available in memory."""
+        self.conn.close()
+
+    def __enter__(self) -> "CodePropertyGraph":
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
     def _init_db(self):
         cur = self.conn.cursor()
         cur.executescript("""

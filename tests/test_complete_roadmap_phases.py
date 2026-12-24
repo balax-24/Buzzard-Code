@@ -107,11 +107,11 @@ def test_ci_sarif_and_markdown_generator(tmp_path: Path):
     assert sarif_file.exists()
     assert summary_file.exists()
 
-    sarif_data = json.loads(sarif_file.read_text())
+    sarif_data = json.loads(sarif_file.read_text(encoding="utf-8"))
     assert sarif_data["version"] == "2.1.0"
     assert len(sarif_data["runs"]) > 0
 
-    md_content = summary_file.read_text()
+    md_content = summary_file.read_text(encoding="utf-8")
     assert "Buzzard Code — Automated CI Gate Report" in md_content
     assert "calc.py" in md_content
 

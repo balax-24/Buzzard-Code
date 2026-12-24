@@ -6,7 +6,8 @@ across recurring assessments on the same target domain.
 See plan sections 50, 71 and Phase H.
 """
 
-from typing import Dict, Any, List, Optional
+from contextlib import contextmanager
+from typing import Dict, Any, Iterator, List, Optional
 import json
 import sqlite3
 from pathlib import Path
@@ -24,10 +25,16 @@ class AssessmentMemory:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
-    def _get_conn(self) -> sqlite3.Connection:
+    @contextmanager
+    def _get_conn(self) -> Iterator[sqlite3.Connection]:
+        """Commits or rolls back, then closes; sqlite3's own context manager leaves the file open."""
         conn = sqlite3.connect(str(self.db_path))
-        conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            conn.row_factory = sqlite3.Row
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def _init_db(self):
         schema = """

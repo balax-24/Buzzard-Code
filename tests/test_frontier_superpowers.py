@@ -57,8 +57,27 @@ def test_zero_shot_poc_synthesizer(temp_workspace):
     synth.cleanup()
 
 
-def test_code_property_graph(temp_workspace):
+def test_databases_are_closed_after_use(temp_workspace):
+    """An open handle keeps the files locked on Windows, so the project folder cannot be removed."""
+    import sqlite3
+    from agent.autonomous_engineer import AutonomousEngineer
+    from intelligence.persistent_graph import PersistentMemoryGraphStore
+
+    eng = AutonomousEngineer(temp_workspace)
+    graph = eng.cpg
+    connection = graph.conn
+    eng.close()
+    with pytest.raises(sqlite3.ProgrammingError):
+        connection.execute("SELECT 1")
+    with PersistentMemoryGraphStore(temp_workspace)._get_connection() as memory:
+        memory.execute("SELECT 1")
+    with pytest.raises(sqlite3.ProgrammingError):
+        memory.execute("SELECT 1")
+
+
+def test_code_property_graph(temp_workspace, request):
     cpg = CodePropertyGraph(temp_workspace)
+    request.addfinalizer(cpg.close)
     count = cpg.index_workspace()
     assert count >= 1
 
@@ -138,7 +157,7 @@ def test_poc_synthesizer_timeout_and_unregistered(temp_workspace):
     synth.cleanup()
 
 
-def test_cpg_taint_flow_detection_against_eval(temp_workspace):
+def test_cpg_taint_flow_detection_against_eval(temp_workspace, request):
     vuln_code = """
 import os
 import sys
@@ -149,6 +168,7 @@ def run_user_cmd(cmd_str):
 """
     (temp_workspace / "vuln_module.py").write_text(vuln_code, encoding="utf-8")
     cpg = CodePropertyGraph(temp_workspace)
+    request.addfinalizer(cpg.close)
     cpg.index_workspace()
 
     taints = cpg.find_taint_flows()
@@ -203,3 +223,4 @@ def test_autonomous_engineer_frontier_integration(temp_workspace):
     # 3. Distiller
     dist = eng.distill_context([{"role": "user", "content": "Hello"}], ["sample_shop.py"])
     assert dist.savings_percent >= 0.0
+    eng.close()

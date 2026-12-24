@@ -580,6 +580,9 @@ class StdioRuntimeServer:
         self._deny_pending()
         if self._run_thread is not None:
             self._run_thread.join(timeout=10)
+        if self._engineer is not None:
+            self._engineer.close()
+            self._engineer = None
 
 
 def _claim_protocol_streams() -> "tuple[IO[str], IO[str]]":

@@ -37,7 +37,9 @@ def rpc_server(temp_workspace):
     server = StdioRuntimeServer(in_stream, out_stream)
     server.workspace = str(temp_workspace)
     server.session = object()  # mark session as initialized
-    return server
+    yield server
+    server.session = None
+    server._close()
 
 
 def test_rpc_synthesize_and_execute_poc(rpc_server):

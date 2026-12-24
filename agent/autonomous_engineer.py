@@ -135,6 +135,12 @@ class AutonomousEngineer:
             self._cpg.index_workspace()
         return self._cpg
 
+    def close(self) -> None:
+        """Releases the code property graph's database file; it is opened again when needed."""
+        if self._cpg is not None:
+            self._cpg.close()
+            self._cpg = None
+
     @property
     def bounty(self):
         if self._bounty is None:
