@@ -1,5 +1,5 @@
 name: Buzzard Verify
-description: Runs Buzzard Code's completion gate on a pull request (diff, syntax, the real tests, changed-line coverage) and posts the Evidence Report.
+description: Runs your real tests on a pull request, flags weakened tests, and puts competing pull requests on trial.
 author: balax-24
 branding:
   icon: check-circle

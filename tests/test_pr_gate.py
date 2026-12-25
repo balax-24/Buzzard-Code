@@ -114,6 +114,7 @@ def test_cli_exit_codes_json_and_report_file(repo, tmp_path):
 
 def test_action_definition_runs_the_gate_and_comments():
     action = yaml.safe_load(ACTION.read_text(encoding="utf-8"))
+    assert len(action["description"]) <= 125  # the GitHub Marketplace limit
     assert action["runs"]["using"] == "composite"
     assert set(action["inputs"]) == {"base", "python-version", "comment", "github-token"}
     scripts = "\n".join(step.get("run", "") for step in action["runs"]["steps"])
