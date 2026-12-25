@@ -8,7 +8,8 @@ assertions that are always true. Nothing is executed and no model is involved.
 
 Design decisions:
 - Python is compared through its syntax tree. JavaScript, TypeScript, Go and Rust use line
-  patterns, which find added skips and deleted files but not removed assertions.
+  patterns, which find added skips, deleted files and (except Rust) removed tests, but not removed
+  assertions. A JavaScript test counts only when its title is a plain string.
 - A test that moved to another changed file is not reported as removed.
 - Legitimate work also removes tests, so the default mode is ``"warn"``. Set ``test_integrity``
   to ``"require"`` in ``.buzzard/project.json`` to make the gate reject weakened tests, or
@@ -22,7 +23,7 @@ import re
 import subprocess
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from verification.reproduce_first import _TEST_PATH
 
@@ -34,8 +35,13 @@ _ADDED_SKIPS = {
     ".go": re.compile(r"\b[tb]\.Skip(?:f|Now)?\("),
     ".rs": re.compile(r"#\[ignore\b"),
 }
+_NAMED_TESTS = {
+    ".js": re.compile(r"""^\s*(?:it|test)(?:\.\w+)?\s*\(\s*(?P<quote>['"`])(?P<name>(?:\\.|(?!(?P=quote)).)+)(?P=quote)""", re.MULTILINE),
+    ".go": re.compile(r"^func (?P<name>(?:Test|Fuzz|Example)\w*)\(", re.MULTILINE),
+}
 for _suffix in (".jsx", ".ts", ".tsx", ".mjs", ".cjs"):
     _ADDED_SKIPS[_suffix] = _ADDED_SKIPS[".js"]
+    _NAMED_TESTS[_suffix] = _NAMED_TESTS[".js"]
 _ASSERTING_CALL = re.compile(r"^(assert\w*|raises|warns|fail)$")
 _SKIP_NAMES = {"skip", "skipif", "skipIf", "skipUnless", "xfail", "importorskip", "skipTest", "expectedFailure"}
 
@@ -141,6 +147,12 @@ def python_tests(source: str) -> Dict[str, _TestShape]:
     return tests
 
 
+def named_tests(path: str, source: str) -> List[str]:
+    """The names of the tests in a JavaScript, TypeScript or Go file, in order."""
+    pattern = _NAMED_TESTS.get(Path(path).suffix)
+    return list(dict.fromkeys(match["name"] for match in pattern.finditer(source))) if pattern else []
+
+
 def _compare_python(path: str, before: Dict[str, _TestShape], after: Dict[str, _TestShape],
                     elsewhere: Dict[str, _TestShape]) -> List[IntegrityFinding]:
     findings = []
@@ -170,12 +182,15 @@ def check_test_integrity(root: Path, base: str = "HEAD") -> IntegrityResult:
     untracked = _git(root, "ls-files", "--others", "--exclude-standard", "-z").stdout.decode("utf-8", "replace").split("\0")
 
     after: Dict[str, Dict[str, _TestShape]] = {}
+    names_after: Set[str] = set()
     for path in [path for status, path in changed if status != "D"] + [item for item in untracked if item and is_test_path(item)]:
         if path.endswith(".py"):
             try:
                 after[path] = python_tests((root / path).read_text(encoding="utf-8", errors="replace"))
             except (OSError, SyntaxError, ValueError):
                 after[path] = {}  # the gate's syntax check reports broken files
+        elif Path(path).suffix in _NAMED_TESTS and (root / path).is_file():
+            names_after.update(named_tests(path, (root / path).read_text(encoding="utf-8", errors="replace")))
     elsewhere = {name: shape for tests in after.values() for name, shape in tests.items()}
 
     findings: List[IntegrityFinding] = []
@@ -192,7 +207,11 @@ def check_test_integrity(root: Path, base: str = "HEAD") -> IntegrityResult:
             if before:
                 findings += _compare_python(path, before, after.get(path, {}), elsewhere)
                 continue
+        removed = [name for name in named_tests(path, old_text) if name not in names_after]
+        findings += [IntegrityFinding("removed_test", path, f"`{name}` was removed", name) for name in removed]
         if status == "D":
+            if removed or named_tests(path, old_text):
+                continue  # its tests are listed by name, or moved to another file
             findings.append(IntegrityFinding("deleted_file", path, "the test file was deleted"))
             continue
         pattern = _ADDED_SKIPS.get(Path(path).suffix)

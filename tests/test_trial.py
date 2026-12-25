@@ -233,7 +233,7 @@ def test_projects_without_pytest_are_judged_by_the_gate_only(repo):
     branch(repo, "one", FIRST_PAYS, BASE_TEST + FIRST_TEST)
     branch(repo, "two", LAST_PAYS, BASE_TEST + LAST_TEST)
     result, _ = trial_branches(repo, ["one", "two"], None)
-    assert not result.cross_examined and "pytest only" in result.cross_examination_note
+    assert not result.cross_examined and "supports pytest, Jest, Vitest" in result.cross_examination_note
     assert result.verdict == "winner" and "Not cross-examined" in render_text(result)
 
 

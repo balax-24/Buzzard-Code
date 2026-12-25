@@ -40,7 +40,7 @@ _BUG_FIX_TASK = re.compile(
 )
 _PYTEST_MODULE = re.compile(r'^(?P<python>"[^"]+"|\S+)\s+-m\s+pytest(?P<rest>(\s.*)?)$')
 _BARE_PYTEST = re.compile(r"^pytest(?P<rest>(\s.*)?)$")
-_TEST_PATH = re.compile(r"(^|/)(tests?/|test_[^/]*$|[^/]*_test\.[a-z]+$|conftest\.py$|[^/]*\.(test|spec)\.[a-z]+$)")
+_TEST_PATH = re.compile(r"(^|/)(tests?/|__tests__/|__snapshots__/|testdata/|test_[^/]*$|[^/]*_test\.[a-z]+$|conftest\.py$|[^/]*\.(test|spec)\.[a-z]+$)")
 
 
 @dataclass

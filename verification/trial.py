@@ -25,24 +25,22 @@ Design decisions:
 - When the best verified solution is still in dispute with another verified one, the verdict is a
   hung jury. Picking one silently would hide the most useful result: where the solutions differ.
 - Agreement is evidence, not proof. Solutions can share the same mistake.
-- Cross-examination needs per-test results, so it supports pytest projects. For other projects
-  only the gate decides, and the result says so.
+- Cross-examination needs per-test results, which trial_runners.py reads from pytest, Jest, Vitest,
+  node:test and Go. For other projects only the gate decides, and the result says so.
 """
 
 from __future__ import annotations
 
 import os
 import re
-import shlex
 import shutil
 import time
 import uuid
-import xml.etree.ElementTree as ElementTree
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 
 from agent.best_of import BestOfError, _current_state, _git
 from sandbox.container import ControlledHostSandbox
@@ -50,12 +48,14 @@ from verification.coding_verifier import (
     CodingVerifier,
     detect_project_test_runner,
     load_project_settings,
-    project_python,
     resolve_test_timeout,
     task_requires_edits,
 )
-from verification.reproduce_first import split_pytest_command, with_junit
 from verification.test_integrity import is_test_path
+from verification.trial_runners import (
+    SUPPORTED, CaseResult, GoRunner, NodeRunner, PytestRunner, UnsupportedCommand, choose_runner, remove_link,
+    share_node_modules,
+)
 
 MAX_CONTESTANTS = 8
 ORIGINAL_TESTS = "original tests"
@@ -66,6 +66,9 @@ _NOT_COMPARABLE = re.compile(
     r"^(?:\w+\.)*(?:ImportError|ModuleNotFoundError|AttributeError|NameError)\b"
     r"|^TypeError: .*(?:argument|positional|takes no)"
     r"|^fixture '"
+    r"|^(?:TypeError: )?(?!\w*Error\b|assert\b)[^\n]* is not a (?:function|constructor)\b"
+    r"|^(?:ReferenceError: )?[\w$]+ is not defined\b"
+    r"|^(?:\w*Error: )?(?:Cannot find (?:module|package) '|Failed to resolve import )"
 )
 
 
@@ -255,31 +258,6 @@ def decide(result: TrialResult) -> TrialResult:
 
 # --- Evidence ---------------------------------------------------------------------------------
 
-@dataclass
-class CaseResult:
-    status: str  # "passed", "failed", "error" or "skipped"
-    message: str = ""
-
-
-def read_cases(xml_file: Path) -> Dict[str, CaseResult]:
-    """Per-test results from a JUnit report; an empty dictionary when there is no readable report."""
-    try:
-        root = ElementTree.parse(xml_file).getroot()
-    except (OSError, ElementTree.ParseError):
-        return {}
-    cases = {}
-    for case in root.iter("testcase"):
-        children = {child.tag: child for child in case}
-        for tag, status in (("failure", "failed"), ("error", "error"), ("skipped", "skipped")):
-            if tag in children:
-                outcome = CaseResult(status, (children[tag].get("message") or "").strip())
-                break
-        else:
-            outcome = CaseResult("passed")
-        cases[f'{case.get("classname", "")}::{case.get("name", "")}'] = outcome
-    return cases
-
-
 def compare(witness: str, accused: str, testimony: Set[str], cases: Dict[str, CaseResult]) -> List[Answer]:
     """Turns the accused solution's results on the witness's tests into answers."""
     answers = []
@@ -316,6 +294,7 @@ class Court:
         self.bench = self.case_directory / "worktrees"
         self.base = ""
         self._worktrees: List[Path] = []
+        self._shared: Optional[Path] = None
 
     def __enter__(self) -> "Court":
         try:
@@ -335,6 +314,7 @@ class Court:
             if (bench / settings).is_file():
                 _git(bench, "add", "-f", "--", settings)
             self.base = self._commit(bench, "buzzard trial base")
+            self._shared = share_node_modules(self.root, self.bench)
             return self
         except BestOfError as error:
             self.close()
@@ -374,6 +354,9 @@ class Court:
         return self.record_solution(worktree)
 
     def close(self) -> None:
+        if self._shared is not None:  # first, so that nothing below can follow it into the project
+            remove_link(self._shared)
+            self._shared = None
         for path in self._worktrees:
             _git(self.root, "worktree", "remove", "--force", str(path), check=False)
         self._worktrees = []
@@ -382,10 +365,12 @@ class Court:
         _git(self.root, "worktree", "prune", check=False)
 
 
+Runner = Union[PytestRunner, NodeRunner, GoRunner]
+
+
 @dataclass
 class _TestPlan:
-    interpreter: str
-    arguments: List[str]
+    runner: Runner
     timeout: float
 
 
@@ -396,25 +381,10 @@ def _test_plan(court: Court) -> Tuple[Optional[_TestPlan], str]:
         detect_project_test_runner(str(court.root)).get("command")
     if not command:
         return None, _NO_TESTS
-    split = split_pytest_command(command, project_python(court.root))
-    if split is None:
-        return None, f"cross-examination supports pytest only, and this project runs `{command}`"
-    interpreter = split[0].strip('"')
-    if not Path(interpreter).is_absolute() and (court.root / interpreter).exists():
-        interpreter = str((court.root / interpreter).resolve())
     try:
-        arguments = shlex.split(split[1], posix=os.name != "nt")
-    except ValueError as error:
-        return None, f"the test command could not be read: {error}"
-    return _TestPlan(interpreter, arguments, resolve_test_timeout(settings)), ""
-
-
-def _import_environment(worktree: Path) -> Dict[str, str]:
-    """Makes tests import the worktree's code even when the project is installed in editable mode."""
-    paths = [str(worktree)] + ([str(worktree / "src")] if (worktree / "src").is_dir() else [])
-    if os.environ.get("PYTHONPATH"):
-        paths.append(os.environ["PYTHONPATH"])
-    return {"PYTHONPATH": os.pathsep.join(paths), "PYTHONDONTWRITEBYTECODE": "1"}
+        return _TestPlan(choose_runner(court.root, command), resolve_test_timeout(settings)), ""
+    except UnsupportedCommand as error:
+        return None, f"cross-examination supports {SUPPORTED}, and this project {error}"
 
 
 class _Examiner:
@@ -438,6 +408,12 @@ class _Examiner:
         """Puts the worktree at `code`, with the original tests and then the tests changed by `tests` on top."""
         _git(worktree, "reset", "-q", "--hard", code)
         _git(worktree, "clean", "-ffdxq", check=False)
+        if self.plan.runner.one_package_per_folder and tests != code:
+            added = _git(self.court.root, "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z",
+                         self.court.base, code).stdout.decode("utf-8", "replace")
+            for path in filter(None, added.split("\0")):
+                if self.plan.runner.is_module(path):
+                    (worktree / path).unlink(missing_ok=True)
         for commit, paths in ((self.court.base, self.original_test_files),
                               (tests, self.changed_tests(tests) if tests else [])):
             if paths and commit:
@@ -445,26 +421,21 @@ class _Examiner:
                      "--pathspec-file-nul", input_bytes="\0".join(paths).encode("utf-8"))
 
     def run(self, worktree: Path, files: Optional[List[str]] = None) -> Dict[str, CaseResult]:
-        """Runs the project's pytest command, or only `files`, and returns per-test results."""
-        arguments = self.plan.arguments
+        """Runs the project's test command, or only `files`, and returns per-test results."""
+        runner = self.plan.runner
         if files is not None:
-            modules = [path for path in files if re.match(r"(test_.*|.*_test)\.py$", Path(path).name)]
-            if not modules:
+            files = [path for path in files if runner.is_module(path)]
+            if not files:
                 return {}
-            arguments = [item for item in arguments
-                         if item.startswith("-") or not (worktree / item.strip("\"'")).exists()] + \
-                        [f'"{path}"' for path in modules]
-        elif os.name != "nt":
-            arguments = [shlex.quote(item) for item in arguments]
-        report = self.court.case_directory / f"junit-{uuid.uuid4().hex}.xml"
-        command = with_junit(
-            f'"{self.plan.interpreter}" -m pytest {" ".join(arguments)} --rootdir=. -p no:cacheprovider', report)
+        report = self.court.case_directory / f"report-{uuid.uuid4().hex}"
         try:
-            sandbox = ControlledHostSandbox(workspace=str(worktree), extra_env=_import_environment(worktree))
-            outcome = sandbox.execute(command, timeout=self.plan.timeout)
+            sandbox = ControlledHostSandbox(workspace=str(worktree), extra_env=runner.environment(worktree))
+            outcome = sandbox.execute(runner.command(worktree, files, report), timeout=self.plan.timeout)
             if outcome.get("blocked"):
                 raise TrialError(str(outcome.get("stderr")))
-            return read_cases(report)
+            return runner.read(report, worktree)
+        except UnsupportedCommand as error:
+            raise TrialError(f"this project {error}") from error
         finally:
             report.unlink(missing_ok=True)
 
@@ -473,12 +444,12 @@ def _passed(cases: Dict[str, CaseResult]) -> Set[str]:
     return {test for test, case in cases.items() if case.status == "passed"}
 
 
-def _run_gate(court: Court, contestant: Contestant, worktree: Path, task: str) -> None:
+def _run_gate(court: Court, contestant: Contestant, worktree: Path, task: str, environment: Dict[str, str]) -> None:
     _git(worktree, "reset", "-q", "--hard", contestant.commit)
     _git(worktree, "clean", "-ffdxq", check=False)
     _git(worktree, "reset", "-q", "--soft", court.base)  # the gate looks at uncommitted changes
     verifier = CodingVerifier(workspace=str(worktree))
-    verifier.sandbox = ControlledHostSandbox(workspace=str(worktree), extra_env=_import_environment(worktree))
+    verifier.sandbox = ControlledHostSandbox(workspace=str(worktree), extra_env=environment)
     verification = verifier.verify_task(task if task_requires_edits(task) else DEFAULT_TASK)
     contestant.gate_passed = bool(verification.passed)
     contestant.gate_message = verification.message
@@ -530,7 +501,8 @@ def hold_trial(
             began = time.monotonic()
             progress(f"{contestant.name}: completion gate")
             worktree = worktrees[contestant.name]
-            _run_gate(court, contestant, worktree, task)
+            environment = (plan.runner if plan is not None else PytestRunner("", [])).environment(worktree)
+            _run_gate(court, contestant, worktree, task, environment)
             own: Set[str] = set()
             if examiner is not None:
                 examiner.prepare(worktree, contestant.commit, contestant.commit)
@@ -557,10 +529,14 @@ def hold_trial(
             if examiner is not None:
                 for contestant, own in zip(active, own_tests):
                     before: Set[str] = set()
+                    unread: Set[str] = set()
                     if own:
                         examiner.prepare(court.bench / "base", court.base, contestant.commit)
-                        before = _passed(examiner.run(court.bench / "base", examiner.changed_tests(contestant.commit)))
-                    contestant.proving_tests = len(own - before)
+                        cases = examiner.run(court.bench / "base", examiner.changed_tests(contestant.commit))
+                        before = _passed(cases)
+                        # When the new tests do not even load on the old code, the old tests beside them prove nothing
+                        unread = {test for test in testimony[ORIGINAL_TESTS] if test not in cases}
+                    contestant.proving_tests = len(own - before - unread)
                     # Unchanged tests are already covered by the original-tests witness
                     testimony[contestant.name] = own - (before & testimony[ORIGINAL_TESTS])
                     contestant.own_tests = len(testimony[contestant.name])
