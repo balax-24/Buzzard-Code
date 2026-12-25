@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 
+import click
 import pytest
 from click.testing import CliRunner
 
@@ -17,7 +18,7 @@ from verification.coding_verifier import detect_project_test_runner, project_pyt
 from verification.trial import (
     ORIGINAL_TESTS, Answer, CaseResult, Contestant, Court, TrialError, TrialResult, compare, decide, rule_on, trial_branches,
 )
-from verification.trial_report import render_html, render_markdown, render_text
+from verification.trial_report import render_html, render_markdown, render_terminal, render_text
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -391,3 +392,9 @@ def test_the_pull_request_comment_cannot_be_given_markup_or_mentions():
     outside_code = "".join(text.split("`")[::2])
     assert "@everyone" not in outside_code and "<img" not in outside_code
     assert len({line.count("|") for line in text.splitlines() if line.startswith("|")}) == 1
+
+
+def test_colours_add_nothing_but_colour():
+    for result in (ruled([solution("a"), solution("b")], answers("a", b="no")), ruled([solution("a"), solution("b", error="x")])):
+        coloured = render_terminal(result)
+        assert "\x1b[" in coloured and click.unstyle(coloured) == render_text(result)

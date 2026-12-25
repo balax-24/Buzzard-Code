@@ -15,6 +15,8 @@ from html import escape
 from pathlib import Path
 from typing import List, Tuple
 
+import click
+
 from verification.trial import ORIGINAL_TESTS, Contestant, TrialResult
 
 MAX_LISTED = 25
@@ -83,6 +85,23 @@ def render_text(result: TrialResult) -> str:
             lines.append(f"      fails on {', '.join(item.contradicted_by)}: {_short(item.message) or 'no message'}")
         if len(result.contradictions) > MAX_LISTED:
             lines.append(f"  and {len(result.contradictions) - MAX_LISTED} more in the case file")
+    return "\n".join(lines)
+
+
+_LINE_COLOURS = (
+    (re.compile(r"^✓"), "green"), (re.compile(r"^✕"), "red"), (re.compile(r"^  \[disputed\]"), "yellow"),
+    (re.compile(r"^  \[upheld\]"), "red"), (re.compile(r"^  \[overruled\]"), "bright_black"),
+)
+
+
+def render_terminal(result: TrialResult) -> str:
+    """`render_text` with colours; click removes them when the output is not a terminal."""
+    first, *rest = render_text(result).split("\n")
+    verdict = {"winner": "green", "hung_jury": "yellow"}.get(result.verdict, "red")
+    lines = [click.style(first, fg=verdict, bold=True)]
+    for line in rest:
+        colour = next((colour for pattern, colour in _LINE_COLOURS if pattern.match(line)), None)
+        lines.append(click.style(line, fg=colour) if colour else line)
     return "\n".join(lines)
 
 

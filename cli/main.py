@@ -316,7 +316,7 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
     from agent.trial_agents import PRESETS, agent_status, parse_agents, trial_agents
     from verification.trial import DEFAULT_TASK, TrialError, apply_patch, trial_branches
     from verification.trial_demo import run_demo
-    from verification.trial_report import render_markdown, render_text, save_case
+    from verification.trial_report import render_markdown, render_terminal, save_case
 
     if list_agents:
         for name in PRESETS:
@@ -367,7 +367,8 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
     if as_json:
         click.echo(json_module.dumps({**result.to_dict(), "case_file": str(case_file), "applied": applied}, indent=2))
     else:
-        click.echo(render_text(result))
+        click.echo(err=True)  # keeps the verdict apart from the progress lines
+        click.echo(render_terminal(result))
         click.echo(f"\nCase file: {case_file}")
         if applied:
             click.echo(f"Applied {result.winner}'s changes to your project.")
