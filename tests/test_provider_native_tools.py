@@ -249,6 +249,16 @@ def test_gemini_retries_429_using_requested_delay():
     sleep.assert_called_once_with(8.0)
 
 
+def test_a_used_up_daily_quota_fails_at_once_instead_of_waiting():
+    provider = _gemini()
+    exhausted = httpx.Response(429, text='{"message": "quota exceeded", "retryDelay": "20477s"}',
+                               request=httpx.Request("POST", "https://example.test"))
+    with patch.object(provider.client, "post", return_value=exhausted) as post, patch("time.sleep") as sleep:
+        with pytest.raises(RuntimeError, match="quota exceeded"):
+            provider.chat([{"role": "user", "content": "x"}])
+    assert post.call_count == 1 and not sleep.called
+
+
 def test_gemini_error_never_contains_key():
     provider = _gemini()
     failure = httpx.Response(400, text="bad secret-key-value", request=httpx.Request("POST", "https://example.test"))

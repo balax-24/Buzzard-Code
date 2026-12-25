@@ -11,7 +11,7 @@ import time
 import httpx
 from typing import List, Dict, Any, Generator, Optional
 from model.provider import ModelProvider
-from model.retry import MAX_RETRIES, RETRYABLE_STATUS, post_with_retries, retry_delay
+from model.retry import MAX_RETRIES, can_retry, post_with_retries, retry_delay
 from model.tool_calls import (
     finish_openai_tool_fragments,
     merge_openai_tool_fragments,
@@ -193,7 +193,7 @@ class OpenAIProvider(ModelProvider):
                 if response.status_code != 200:
                     full_body = response.read().decode("utf-8", errors="replace")
                     body = full_body[:300]
-                    if response.status_code in RETRYABLE_STATUS:
+                    if can_retry(response):
                         raise _RetryableStreamError(
                             f"OpenAI stream error ({response.status_code}): {body}",
                             retry_delay(response, self._stream_attempts()),
