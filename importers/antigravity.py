@@ -23,7 +23,7 @@ def import_antigravity_session(file_path: Path | str) -> ImportedSession:
     files_touched: Set[str] = set()
 
     # Look for parent conversation id if in standard path structure (.../brain/<id>/...)
-    for part in path.parts:
+    for part in reversed(path.parts):  # the innermost one is the session's own
         if len(part) == 36 and part.count("-") == 4:  # UUID
             session_id = part
             break

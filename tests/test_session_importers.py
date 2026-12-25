@@ -84,7 +84,8 @@ def test_import_codex_session(tmp_path):
 
 
 def test_import_antigravity_session(tmp_path):
-    brain_dir = tmp_path / "brain" / "4a52ecec-a38e-4125-b1fd-cc659ac92791" / ".system_generated" / "logs"
+    # an unrelated id higher up in the path must not be taken for the session's
+    brain_dir = tmp_path / "11111111-2222-3333-4444-555555555555" / "brain" / "4a52ecec-a38e-4125-b1fd-cc659ac92791" / ".system_generated" / "logs"
     brain_dir.mkdir(parents=True)
     antigravity_log = brain_dir / "transcript.jsonl"
 
