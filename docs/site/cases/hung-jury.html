@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Hung jury · Buzzard trial</title><style>
+:root{color-scheme:light dark;--bg:#f3f3f6;--card:#fff;--ink:#15131d;--soft:#5b5768;--line:#d9d7e0;--accent:#6d28d9;
+--good:#0b6b46;--goodbg:#ddf2e8;--bad:#b3202c;--badbg:#fbe3e4;--mid:#805400;--midbg:#faedcf}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0d14;--card:#171520;--ink:#f0eef6;--soft:#a8a3b8;--line:#2f2b3c;
+--accent:#b794ff;--good:#6fd6a8;--goodbg:#12352a;--bad:#ff9a9f;--badbg:#431c22;--mid:#f0c465;--midbg:#3a2d10}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",sans-serif}
+main{max-width:1040px;margin:0 auto;padding:40px 20px 64px}code,td,th.m,.t{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-variant-ligatures:none}th.m{white-space:nowrap}
+header{border-bottom:3px solid var(--ink);padding-bottom:24px}.id{font-size:14px;color:var(--soft)}
+h1{font-size:clamp(34px,7vw,64px);line-height:1.02;letter-spacing:-.03em;margin:12px 0;overflow-wrap:anywhere}
+h2{font-size:22px;margin:44px 0 14px}p{max-width:70ch;margin:8px 0}.soft{color:var(--soft)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child>*{border-bottom:0}.good{color:var(--good);background:var(--goodbg)}.bad{color:var(--bad);background:var(--badbg)}
+.mid{color:var(--mid);background:var(--midbg)}.tag{padding:2px 8px;border-radius:4px;font-size:13px;font-weight:600;white-space:nowrap}
+article{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin:12px 0}
+.t{overflow-wrap:anywhere;font-weight:600;margin:10px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;font-size:13px}
+footer{margin-top:48px;border-top:1px solid var(--line);padding-top:16px;font-size:14px;color:var(--soft)}a{color:var(--accent)}
+</style></head><body><main>
+<header><div class="id">Buzzard case file 20261225-085806-4a1b</div><h1>Hung jury</h1>
+<p>Verified solutions disagree on 4 tests. Someone who knows the intended behaviour has to decide.</p><p class="soft">Task: Article previews cut words in half and look broken. Make preview() end at a whole word and show an ellipsis when text was cut.</p></header>
+<h2>The solutions</h2><div class="scroll"><table><thead><tr><th>Solution</th><th>Finding</th><th>Gate</th>
+<th>New proving tests</th><th>Changed lines tested</th><th>Changed lines</th></tr></thead><tbody><tr><th class="m" scope="row">claude</th><td class="good">cleared</td><td>passed</td><td>3</td><td>not measured</td><td>30</td></tr><tr><th class="m" scope="row">codex-gpt-6-luna</th><td class="bad">the completion gate rejected it</td><td>rejected</td><td>1</td><td>not measured</td><td>17</td></tr><tr><th class="m" scope="row">buzzard-gemini-3.5-flash-lite</th><td class="good">cleared</td><td>passed</td><td>1</td><td>not measured</td><td>41</td></tr></tbody></table></div><h2>Cross-examination</h2><p class="soft">Each row is a set of tests. Each column is the code they ran against.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Tests from</th><th class="m" scope="col">claude</th><th class="m" scope="col">codex-gpt-6-luna</th><th class="m" scope="col">buzzard-gemini-3.5-flash-lite</th></tr></thead><tbody><tr><th class="m" scope="row">original tests</th><td class="good">3/3 pass</td><td class="good">3/3 pass</td><td class="good">3/3 pass</td></tr><tr><th class="m" scope="row">claude</th><td class="soft">own tests</td><td class="bad">1/4 pass</td><td class="bad">1/4 pass</td></tr><tr><th class="m" scope="row">codex-gpt-6-luna</th><td class="bad">0/1 pass</td><td class="soft">own tests</td><td class="good">1/1 pass</td></tr><tr><th class="m" scope="row">buzzard-gemini-3.5-flash-lite</th><td class="bad">0/1 pass</td><td class="good">1/1 pass</td><td class="soft">own tests</td></tr></tbody></table></div><h2>Where they disagree</h2><article><span class="tag mid">Disputed: the solutions are evenly split</span><div class="t">test_previews › test_preview_ends_at_whole_word_with_ellipsis</div><div>From <code>buzzard-gemini-3.5-flash-lite</code>. Fails on <code>claude</code>.</div><pre>AssertionError: assert False
+ +  where False = &lt;built-in method endswith of str object at 0x00000257603BD4C0&gt;(&#x27;...&#x27;)
+ +    where &lt;built-in method endswith of str object at 0x00000257603BD4C0&gt; = &#x27;The quick brown fox…&#x27;.endswith</pre></article><article><span class="tag mid">Disputed: the solutions are evenly split</span><div class="t">test_previews › test_a_word_that_just_fits_with_the_ellipsis_is_kept</div><div>From <code>claude</code>. Fails on <code>buzzard-gemini-3.5-flash-lite</code>.</div><pre>AssertionError: assert &#x27;The...&#x27; == &#x27;The quick…&#x27;
+  
+  - The quick…
+  + The...</pre></article><article><span class="tag mid">Disputed: the solutions are evenly split</span><div class="t">test_previews › test_a_word_that_leaves_no_room_for_the_ellipsis_is_dropped</div><div>From <code>claude</code>. Fails on <code>buzzard-gemini-3.5-flash-lite</code>.</div><pre>AssertionError: assert &#x27;The...&#x27; == &#x27;The…&#x27;
+  
+  - The…
+  + The...</pre></article><article><span class="tag mid">Disputed: the solutions are evenly split</span><div class="t">test_previews › test_cut_text_ends_at_a_whole_word_with_an_ellipsis</div><div>From <code>claude</code>. Fails on <code>buzzard-gemini-3.5-flash-lite</code>.</div><pre>AssertionError: assert &#x27;The...&#x27; == &#x27;The quick…&#x27;
+  
+  - The quick…
+  + The...</pre></article><h2>How this was decided</h2><p>The completion gate ran the project's tests on each solution. The original
+tests, and each solution's own tests, then ran against the other solutions. A fixed rule weighed the results; no model judged.</p>
+<p>Agreement is evidence, not proof: solutions can share the same mistake, and tests check only what they describe.</p>
+<footer>Judged in 14 s on base d9bcde2ecb by
+<a href="https://github.com/balax-24/Buzzard-Code">Buzzard Code</a></footer></main></body></html>

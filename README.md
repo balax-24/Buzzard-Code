@@ -62,17 +62,19 @@ buzzard trial --list-agents     # which agents are installed and signed in
 
 ### A real one
 
-On 25 December 2026 two Codex models and Buzzard (on Gemini) got the same request: *"Make preview() end at a whole word and show an ellipsis when text was cut."* Each passed its own tests. Shortened output:
+On 25 December 2026, Claude Code, Codex and Buzzard (on Gemini) got the same request: *"Members who use a coupon only get the coupon. Give them both discounts."* Each passed its own tests. Shortened output:
 
 ```text
-codex-gpt-6-luna                contradicted by 2 tests that other solutions satisfy
-codex-gpt-5.6-luna              cleared, winner
-buzzard-gemini-3.5-flash-lite   cleared
+claude                          cleared
+codex-gpt-6-luna                cleared, winner
+buzzard-gemini-3.5-flash-lite   contradicted by 2 tests that other solutions satisfy
 
-fails on codex-gpt-6-luna: AssertionError: assert 'Hello…' == 'Hello...'
+fails on buzzard: assert 7000 == 7200, where 7000 = total([10000], coupon_percent=20, member=True)
 ```
 
-One agent used the character `…`, the other two typed `...`. Neither is wrong, because the request never said. The majority rule settled it, and the [case file](https://balax-24.github.io/Buzzard-Code/cases/ellipsis.html) names the tests so a person can overrule it. This is one run; agents answer differently each time.
+On a $100 cart, two agents apply one discount after the other and charge **$72**. The third adds the percentages and charges **$70**. The request never said which. The majority rule upheld $72, and the [case file](https://balax-24.github.io/Buzzard-Code/cases/checkout.html) shows the test to overrule if your shop means $70. Claude Code also raised the question in its own closing message. The winner ranked above Claude Code only because its change was smaller.
+
+Two more real runs: [a hung jury](https://balax-24.github.io/Buzzard-Code/cases/hung-jury.html) and [a one-character dispute](https://balax-24.github.io/Buzzard-Code/cases/ellipsis.html). Each is a single run; agents answer differently each time. In the runs with Claude Code, Codex's Windows sandbox blocked Python, so Codex could not run its own tests before the trial did.
 
 ### How it decides
 
@@ -83,7 +85,7 @@ One agent used the character `…`, the other two typed `...`. Neither is wrong,
 
 Every trial saves a self-contained HTML case file you can attach to a pull request.
 
-**Limits:** agreement is evidence, not proof. Cross-examination needs pytest for now; in other projects the gate decides alone. Worktrees are not a sandbox: agents and tests run as you, and Buzzard lists them and asks first. Codex and Buzzard have been run for real, on Windows; the built-in Claude Code, Gemini CLI and OpenCode commands have not, so one may need replacing with your own.
+**Limits:** agreement is evidence, not proof. Cross-examination needs pytest for now; in other projects the gate decides alone. Worktrees are not a sandbox: agents and tests run as you, and Buzzard lists them and asks first. Claude Code, Codex and Buzzard have been run for real, on Windows; the built-in Gemini CLI and OpenCode commands have not, so one may need replacing with your own.
 
 ## Use the gate from another agent (MCP)
 

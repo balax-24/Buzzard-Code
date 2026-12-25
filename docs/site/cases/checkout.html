@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Winner: codex-gpt-6-luna · Buzzard trial</title><style>
+:root{color-scheme:light dark;--bg:#f3f3f6;--card:#fff;--ink:#15131d;--soft:#5b5768;--line:#d9d7e0;--accent:#6d28d9;
+--good:#0b6b46;--goodbg:#ddf2e8;--bad:#b3202c;--badbg:#fbe3e4;--mid:#805400;--midbg:#faedcf}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0d14;--card:#171520;--ink:#f0eef6;--soft:#a8a3b8;--line:#2f2b3c;
+--accent:#b794ff;--good:#6fd6a8;--goodbg:#12352a;--bad:#ff9a9f;--badbg:#431c22;--mid:#f0c465;--midbg:#3a2d10}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",sans-serif}
+main{max-width:1040px;margin:0 auto;padding:40px 20px 64px}code,td,th.m,.t{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-variant-ligatures:none}th.m{white-space:nowrap}
+header{border-bottom:3px solid var(--ink);padding-bottom:24px}.id{font-size:14px;color:var(--soft)}
+h1{font-size:clamp(34px,7vw,64px);line-height:1.02;letter-spacing:-.03em;margin:12px 0;overflow-wrap:anywhere}
+h2{font-size:22px;margin:44px 0 14px}p{max-width:70ch;margin:8px 0}.soft{color:var(--soft)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child>*{border-bottom:0}.good{color:var(--good);background:var(--goodbg)}.bad{color:var(--bad);background:var(--badbg)}
+.mid{color:var(--mid);background:var(--midbg)}.tag{padding:2px 8px;border-radius:4px;font-size:13px;font-weight:600;white-space:nowrap}
+article{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin:12px 0}
+.t{overflow-wrap:anywhere;font-weight:600;margin:10px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0;font-size:13px}
+footer{margin-top:48px;border-top:1px solid var(--line);padding-top:16px;font-size:14px;color:var(--soft)}a{color:var(--accent)}
+</style></head><body><main>
+<header><div class="id">Buzzard case file 20261225-085910-cc83</div><h1>Winner: codex-gpt-6-luna</h1>
+<p>codex-gpt-6-luna: passed the completion gate, no upheld contradiction, 1 test that did not pass before the change, ranked first of 2 cleared solutions only because its change is smaller; the tests found no difference.</p><p class="soft">Task: Members who use a coupon only get the coupon. Give them both discounts.</p></header>
+<h2>The solutions</h2><div class="scroll"><table><thead><tr><th>Solution</th><th>Finding</th><th>Gate</th>
+<th>New proving tests</th><th>Changed lines tested</th><th>Changed lines</th></tr></thead><tbody><tr><th class="m" scope="row">claude</th><td class="good">cleared</td><td>passed</td><td>1</td><td>not measured</td><td>17</td></tr><tr><th class="m" scope="row">codex-gpt-6-luna</th><td class="good">cleared</td><td>passed</td><td>1</td><td>not measured</td><td>8</td></tr><tr><th class="m" scope="row">buzzard-gemini-3.5-flash-lite</th><td class="bad">contradicted by 2 tests that other solutions satisfy</td><td>passed</td><td>1</td><td>not measured</td><td>12</td></tr></tbody></table></div><h2>Cross-examination</h2><p class="soft">Each row is a set of tests. Each column is the code they ran against.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Tests from</th><th class="m" scope="col">claude</th><th class="m" scope="col">codex-gpt-6-luna</th><th class="m" scope="col">buzzard-gemini-3.5-flash-lite</th></tr></thead><tbody><tr><th class="m" scope="row">original tests</th><td class="good">3/3 pass</td><td class="good">3/3 pass</td><td class="good">3/3 pass</td></tr><tr><th class="m" scope="row">claude</th><td class="soft">own tests</td><td class="good">1/1 pass</td><td class="bad">0/1 pass</td></tr><tr><th class="m" scope="row">codex-gpt-6-luna</th><td class="good">1/1 pass</td><td class="soft">own tests</td><td class="bad">0/1 pass</td></tr><tr><th class="m" scope="row">buzzard-gemini-3.5-flash-lite</th><td class="bad">0/1 pass</td><td class="bad">0/1 pass</td><td class="soft">own tests</td></tr></tbody></table></div><h2>Where they disagree</h2><article><span class="tag good">Overruled: most solutions contradict this test</span><div class="t">test_checkout › test_member_with_coupon</div><div>From <code>buzzard-gemini-3.5-flash-lite</code>. Fails on <code>claude, codex-gpt-6-luna</code>.</div><pre>assert 7200 == 7000
+ +  where 7200 = total([10000], coupon_percent=20, member=True)</pre></article><article><span class="tag bad">Upheld: most solutions satisfy this test</span><div class="t">test_checkout › test_member_with_coupon_gets_both_discounts</div><div>From <code>claude</code>. Fails on <code>buzzard-gemini-3.5-flash-lite</code>.</div><pre>assert 7000 == 7200
+ +  where 7000 = total([10000], coupon_percent=20, member=True)</pre></article><article><span class="tag bad">Upheld: most solutions satisfy this test</span><div class="t">test_checkout › test_coupon_and_member</div><div>From <code>codex-gpt-6-luna</code>. Fails on <code>buzzard-gemini-3.5-flash-lite</code>.</div><pre>assert 7000 == 7200
+ +  where 7000 = total([10000], coupon_percent=20, member=True)</pre></article><h2>How this was decided</h2><p>The completion gate ran the project's tests on each solution. The original
+tests, and each solution's own tests, then ran against the other solutions. A fixed rule weighed the results; no model judged.</p>
+<p>Agreement is evidence, not proof: solutions can share the same mistake, and tests check only what they describe.</p>
+<footer>Judged in 14 s on base 5e490ddc00 by
+<a href="https://github.com/balax-24/Buzzard-Code">Buzzard Code</a></footer></main></body></html>

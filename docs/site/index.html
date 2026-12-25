@@ -91,20 +91,23 @@ return [share + (person &gt;= people - extra)
 
     <section id="real" class="two">
       <div>
-        <h2>Three real agents, one vague request</h2>
-        <p>"Show an ellipsis when text was cut." Two Codex models and Buzzard on Gemini each wrote code and tests, and each passed its own tests. One had used <code>&hellip;</code> as a single character; the other two typed three dots.</p>
-        <p>Neither is wrong; the request didn't say. The majority rule settled it, and the case file names the exact tests, so you can overrule it before you merge.</p>
-        <p><a href="cases/ellipsis.html">Open the case file from this run</a></p>
+        <h2>One sentence. $72 or $70?</h2>
+        <p>"Members who use a coupon only get the coupon. Give them both discounts." Claude Code, Codex and Buzzard on Gemini each fixed it, and each passed its own tests.</p>
+        <p>Then their tests met each other's code. On a $100 cart with 20% off and a 10% member discount, two agents take one discount after the other and charge $72. The third adds them up and charges $70.</p>
+        <p>The majority rule upheld $72. If your shop means $70, the case file shows you the test to overrule. Claude Code also raised the question in its own closing message.</p>
+        <p><a href="cases/checkout.html">Open this case file</a></p>
       </div>
       <div>
-<pre class="box" tabindex="0" aria-label="Output of a trial with three real agents"><code>codex-gpt-6-luna   contradicted by 2 tests
-                   that other solutions satisfy
-codex-gpt-5.6-luna              cleared, winner
-buzzard-gemini-3.5-flash-lite   cleared
+<pre class="box" tabindex="0" aria-label="Output of a trial between Claude Code, Codex and Buzzard"><code>claude     cleared
+codex      cleared, winner
+buzzard    contradicted by 2 tests
 
-<span class="dim">fails on codex-gpt-6-luna:</span>
-assert 'Hello&hellip;' == 'Hello...'</code></pre>
-        <p class="dim">Shortened output of one run on 25 December 2026. Agents answer differently each time.</p>
+<span class="dim">Claude's test, on Buzzard's code:</span>
+assert 7000 == 7200
+total([10000],
+  coupon_percent=20, member=True)</code></pre>
+        <p class="dim">Shortened output of one run on 25 December 2026, with codex:gpt-6-luna and buzzard:gemini-3.5-flash-lite. Agents answer differently each time.</p>
+        <p class="dim">Two more real runs: <a href="cases/hung-jury.html">a hung jury</a> and <a href="cases/ellipsis.html">a one-character dispute</a>. In the runs with Claude Code, Codex's Windows sandbox blocked Python, so it could not run its own tests before the trial did.</p>
       </div>
     </section>
 
@@ -176,7 +179,7 @@ buzzard trial --branch fix-a --branch fix-b</code></pre>
         <li><strong>Agreement isn't proof.</strong> Solutions can share the same mistake, and tests check only what they describe.</li>
         <li><strong>Cross-examination needs pytest for now.</strong> In other projects the completion gate decides alone, and the case file says so.</li>
         <li><strong>Worktrees aren't a sandbox.</strong> Agents and tests run as you, on your machine. Buzzard lists what will run and asks first.</li>
-        <li><strong>Built-in agent commands are new.</strong> Codex and Buzzard have been run for real, on Windows. The Claude Code, Gemini CLI and OpenCode commands have not. If one doesn't fit your version, give your own.</li>
+        <li><strong>Built-in agent commands are new.</strong> Claude Code, Codex and Buzzard have been run for real, on Windows. The Gemini CLI and OpenCode commands have not. If one doesn't fit your version, give your own.</li>
       </ul>
     </section>
 
