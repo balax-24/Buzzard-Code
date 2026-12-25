@@ -59,6 +59,7 @@ from verification.test_integrity import is_test_path
 
 MAX_CONTESTANTS = 8
 ORIGINAL_TESTS = "original tests"
+_NO_TESTS = "no test runner was found"
 DEFAULT_TASK = "Implement the change"
 _IDENTITY = ("-c", "user.name=Buzzard", "-c", "user.email=buzzard@localhost", "-c", "commit.gpgsign=false")
 _NOT_COMPARABLE = re.compile(
@@ -126,6 +127,7 @@ class TrialResult:
     winner: Optional[str] = None
     reason: str = ""
     cross_examined: bool = False
+    has_tests: bool = True  # False: no test command was found, so nothing could be proven
     cross_examination_note: str = ""
     seconds: float = 0.0
     patches: Dict[str, bytes] = field(default_factory=dict, repr=False)
@@ -165,6 +167,19 @@ def rule_on(answers: List[Answer]) -> List[Contradiction]:
 
 def _count(number: int, singular: str, plural: Optional[str] = None) -> str:
     return f"{number} {singular if number == 1 else plural or singular + 's'}"
+
+
+def _tie_break(best: Contestant, second: Contestant) -> str:
+    """What put the winner ahead; the tests alone could not separate cleared solutions."""
+    if best.outvoted != second.outvoted:
+        return "because fewer of its tests were overruled"
+    if (best.proving_tests == 0) != (second.proving_tests == 0):
+        return "because its tests prove the change"
+    if best.coverage_percent != second.coverage_percent:
+        return "on changed-line coverage"
+    if best.changed_lines != second.changed_lines:
+        return "only because its change is smaller; the tests found no difference"
+    return "by name only; the evidence is equal"
 
 
 def decide(result: TrialResult) -> TrialResult:
@@ -209,6 +224,11 @@ def decide(result: TrialResult) -> TrialResult:
         result.verdict, result.winner = "no_winner", None
         result.reason = "No solution came through without a charge."
         return result
+    if not result.has_tests:
+        result.verdict, result.winner = "no_winner", None
+        result.reason = ("No test command was found, so nothing was proven. "
+                         "Set `test_command` in .buzzard/project.json and hold the trial again.")
+        return result
     best = cleared[0]
     names = {contestant.name for contestant in cleared} | {ORIGINAL_TESTS}
     disputes = [item for item in result.contradictions if item.ruling == "disputed" and (
@@ -225,8 +245,10 @@ def decide(result: TrialResult) -> TrialResult:
         facts.append("no upheld contradiction")
     if best.proving_tests:
         facts.append(f"{_count(best.proving_tests, 'test')} that did not pass before the change")
+    if len(candidates) == 1:
+        facts.append("the only solution delivered, so no other solution's tests challenged it")
     if len(cleared) > 1:
-        facts.append(f"ranked first of {len(cleared)} cleared solutions")
+        facts.append(f"ranked first of {len(cleared)} cleared solutions {_tie_break(best, cleared[1])}")
     result.reason = f"{best.name}: " + ", ".join(facts) + "."
     return result
 
@@ -373,7 +395,7 @@ def _test_plan(court: Court) -> Tuple[Optional[_TestPlan], str]:
     command = configured.strip() if isinstance(configured, str) and configured.strip() else \
         detect_project_test_runner(str(court.root)).get("command")
     if not command:
-        return None, "no test runner was found"
+        return None, _NO_TESTS
     split = split_pytest_command(command, project_python(court.root))
     if split is None:
         return None, f"cross-examination supports pytest only, and this project runs `{command}`"
@@ -483,6 +505,7 @@ def hold_trial(
     result = TrialResult(court.trial_id, task, court.base, contestants)
     try:
         plan, result.cross_examination_note = _test_plan(court)
+        result.has_tests = result.cross_examination_note != _NO_TESTS
         active = [contestant for contestant in contestants if contestant.commit and not contestant.error]
         for contestant in active:
             stat = _git(court.root, "diff", "--numstat", "--no-renames", "-z", court.base, contestant.commit).stdout

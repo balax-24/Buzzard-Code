@@ -120,6 +120,9 @@ def resolve_test_timeout(settings: Dict[str, Any]) -> float:
     return DEFAULT_TEST_TIMEOUT_SECONDS
 
 
+_PYTHON_TEST_FILES = ("test_*.py", "*_test.py", "tests/**/test_*.py", "tests/**/*_test.py")
+
+
 def project_python(workspace: Path) -> str:
     """Prefers the project's own virtual environment, so tests see its dependencies."""
     for folder in (".venv", "venv"):
@@ -238,6 +241,15 @@ def detect_project_test_runner(workspace: Optional[str] = None) -> Dict[str, Any
             "runner": "make",
             "command": "make test",
             "description": "Makefile test target"
+        }
+
+    # 8. Python test files in a project without a manifest
+    if any(next(ws.glob(pattern), None) for pattern in _PYTHON_TEST_FILES):
+        return {
+            "detected": True,
+            "runner": "pytest",
+            "command": f"{project_python(ws)} -m pytest -q",
+            "description": "Python pytest test suite"
         }
 
     return {

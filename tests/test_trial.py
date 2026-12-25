@@ -1,6 +1,7 @@
 """Tests for `buzzard trial`: the verdict rule, and real trials with real git and pytest."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -8,9 +9,11 @@ import sys
 import pytest
 from click.testing import CliRunner
 
-from agent.trial_agents import PRESETS, parse_agent, parse_agents, trial_agents
+from agent.trial_agents import (
+    _SIGN_IN, PRESETS, _agent_environment, _run_agent, agent_status, find_program, parse_agent, parse_agents, trial_agents,
+)
 from cli.main import main
-from verification.coding_verifier import project_python
+from verification.coding_verifier import detect_project_test_runner, project_python
 from verification.trial import (
     ORIGINAL_TESTS, Answer, CaseResult, Contestant, Court, TrialError, TrialResult, compare, decide, rule_on, trial_branches,
 )
@@ -234,6 +237,42 @@ def test_projects_without_pytest_are_judged_by_the_gate_only(repo):
     assert result.verdict == "winner" and "Not cross-examined" in render_text(result)
 
 
+def test_a_project_without_a_manifest_still_has_its_tests_found(repo):
+    git(repo, "rm", "-q", "-r", ".buzzard")
+    git(repo, "commit", "-qm", "no settings")
+    assert detect_project_test_runner(str(repo))["runner"] == "pytest"
+
+
+def test_nothing_wins_when_no_tests_can_run(repo):
+    git(repo, "rm", "-q", "-r", ".buzzard", "test_bill.py")
+    git(repo, "commit", "-qm", "no tests")
+    for name, code in (("one", FIRST_PAYS), ("two", LAST_PAYS)):
+        git(repo, "checkout", "-q", "-b", name, "main")
+        (repo / "bill.py").write_text(code, encoding="utf-8")
+        git(repo, "commit", "-qam", name)
+        git(repo, "checkout", "-q", "main")
+    result, _ = trial_branches(repo, ["one", "two"], None)
+    assert (result.verdict, result.winner) == ("no_winner", None) and "nothing was proven" in result.reason
+
+
+def test_a_lone_finisher_is_not_presented_as_having_beaten_anyone():
+    result = ruled([solution("a"), solution("b", error="timed out", commit="")])
+    assert result.winner == "a" and "the only solution delivered" in result.reason
+
+
+def test_the_verdict_says_when_only_size_separated_the_solutions():
+    result = ruled([solution("a", changed_lines=9), solution("b", changed_lines=3)])
+    assert result.winner == "b" and "only because its change is smaller" in result.reason
+    result = ruled([solution("a"), solution("b", proving_tests=0, changed_lines=1)])
+    assert result.winner == "a" and "its tests prove the change" in result.reason
+
+
+def test_a_failed_agent_is_reported_with_its_own_last_words(tmp_path):
+    script = "import sys; print('\\x1b[31mERROR: model not supported\\x1b[0m\\n'); sys.exit(3)"
+    message = _run_agent([sys.executable, "-c", script], tmp_path, tmp_path / "a.log", 60)
+    assert "code 3: ERROR: model not supported (see a.log" in message
+
+
 def test_worktrees_are_removed_when_the_trial_fails(repo):
     with pytest.raises(RuntimeError, match="stop"):
         with Court(repo) as court:
@@ -258,6 +297,44 @@ def test_agent_specifications():
             parse_agent(bad)
     with pytest.raises(TrialError, match="between 2 and"):
         parse_agents(["claude"])
+
+
+def test_a_preset_can_name_its_model():
+    spec = parse_agent("codex:gpt-x.1")
+    assert spec.name == "codex-gpt-x.1" and spec.command == (*PRESETS["codex"], "--model", "gpt-x.1")
+    assert parse_agent("opencode:local/qwen:7b").name == "opencode-local-qwen-7b"
+    for bad in ("codex:", "codex:--yolo", "codex:a b", "nobody:model"):
+        with pytest.raises(TrialError):
+            parse_agent(bad)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="desktop app locations are known for Windows only")
+def test_agents_inside_desktop_apps_are_found_after_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr("agent.trial_agents.shutil.which", lambda name: None)
+    assert find_program("codex") is None
+    for age, version in enumerate(("new", "old")):
+        program = tmp_path / "OpenAI" / "Codex" / "bin" / version / "codex.exe"
+        program.parent.mkdir(parents=True)
+        program.touch()
+        os.utime(program, (1_000_000 - age, 1_000_000 - age))
+    assert find_program("codex") == str(tmp_path / "OpenAI" / "Codex" / "bin" / "new" / "codex.exe")
+    monkeypatch.setattr("agent.trial_agents.shutil.which", lambda name: "on-path")
+    assert find_program("codex") == "on-path"
+
+
+@pytest.mark.parametrize("code, signed_in", [(0, True), (1, False)])
+def test_agent_status_reports_the_sign_in(monkeypatch, code, signed_in):
+    monkeypatch.setattr("agent.trial_agents.find_program", lambda name: sys.executable)
+    monkeypatch.setitem(_SIGN_IN, "codex", (["-c", f"raise SystemExit({code})"], "login"))
+    status = agent_status("codex")
+    assert status.signed_in is signed_in and ("sign in with" in status.advice) is not signed_in
+
+
+def test_list_agents_names_every_preset(monkeypatch):
+    monkeypatch.setattr("agent.trial_agents.find_program", lambda name: None)
+    listing = CliRunner().invoke(main, ["trial", "--list-agents"])
+    assert listing.exit_code == 0 and listing.output.count("not found") == len(PRESETS)
 
 
 def test_the_buzzard_agent_is_not_shadowed_by_the_projects_packages(tmp_path):
@@ -291,6 +368,9 @@ def test_worktrees_use_the_main_checkouts_virtualenv(repo):
     (repo / ".gitignore").write_text("__pycache__/\n.venv/\n", encoding="utf-8")
     with Court(repo) as court:
         assert project_python(court.bench / "base") == f'"{interpreter.resolve()}"'
+        environment = _agent_environment(court.bench / "base")
+        assert environment["PATH"].split(os.pathsep)[0] == str(interpreter.resolve().parent)
+        assert environment["VIRTUAL_ENV"] == str(interpreter.resolve().parent.parent)
 
 
 def test_the_case_file_escapes_everything_and_loads_nothing():

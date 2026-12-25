@@ -156,6 +156,7 @@ def exec_cmd(task, workspace, allow_edits, allow_commands, allow_all, plan, atte
     Nothing is approved unless a flag allows it. Exit code 0 means completed and verified.
     """
     import json as json_module
+    import logging
     from cli.headless import HeadlessPolicy, render_text, run_headless
 
     if list_tasks:
@@ -169,6 +170,12 @@ def exec_cmd(task, workspace, allow_edits, allow_commands, allow_all, plan, atte
         return
     if not task or not task.strip():
         raise click.UsageError("Give a task (or a task id with --resume), or use --list.")
+    # Without a UI, a long wait for the model API must be visible in the log
+    retry_log = logging.getLogger("model.retry")
+    retry_log.setLevel(logging.INFO)
+    if not retry_log.handlers:
+        retry_log.addHandler(logging.StreamHandler())
+        retry_log.propagate = False
     policy = HeadlessPolicy(allow_edits=allow_edits, allow_commands=allow_commands, allow_all=allow_all)
     result = run_headless(task, workspace or Path.cwd(), policy, attempts=attempts, plan=plan, model=model,
                           resume=resume_task_id)
@@ -275,7 +282,8 @@ def gate_cmd(base, workspace, title, report_file, as_json):
 @main.command(name="trial")
 @click.argument("task", required=False)
 @click.option("--agent", "agents", multiple=True,
-              help='A coding agent: buzzard, claude, codex, gemini, opencode, or name="command {prompt}". Repeat for each.')
+              help='A coding agent: buzzard, claude, codex, gemini or opencode, with a model if you like '
+                   '(codex:MODEL), or name="command {prompt}". Repeat for each.')
 @click.option("--branch", "branches", multiple=True, help="An existing branch or commit to judge instead. Repeat for each.")
 @click.option("--base", default=None, help="Starting point for --branch (defaults to where the branches split).")
 @click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
@@ -284,9 +292,10 @@ def gate_cmd(base, workspace, title, report_file, as_json):
 @click.option("--agent-timeout", type=click.IntRange(1, 240), default=30, show_default=True, help="Minutes each agent may take.")
 @click.option("--apply", "apply_winner", is_flag=True, help="Apply the winner's changes to your project.")
 @click.option("--demo", is_flag=True, help="Hold a real trial on a small built-in example; needs no agent or model.")
+@click.option("--list-agents", is_flag=True, help="Show which known agents are installed and signed in, then stop.")
 @click.option("--yes", is_flag=True, help="Do not ask before running the agents and the solutions' tests.")
 @click.option("--json", "as_json", is_flag=True, help="Print the result as JSON.")
-def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, apply_winner, demo, yes, as_json):
+def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, apply_winner, demo, list_agents, yes, as_json):
     """
     Put coding agents on trial: every solution's tests run against every other solution.
 
@@ -295,15 +304,23 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
 
     \b
     buzzard trial --demo
+    buzzard trial --list-agents
     buzzard trial "Fix the refund rounding bug" --agent claude --agent codex
     buzzard trial --branch fix-a --branch fix-b
     """
     import json as json_module
-    from agent.trial_agents import parse_agents, trial_agents
+    from agent.trial_agents import PRESETS, agent_status, parse_agents, trial_agents
     from verification.trial import DEFAULT_TASK, TrialError, apply_patch, trial_branches
     from verification.trial_demo import run_demo
     from verification.trial_report import render_text, save_case
 
+    if list_agents:
+        for name in PRESETS:
+            status = agent_status(name)
+            state = "not found" if status.program is None else {
+                True: "ready", False: "found, not signed in", None: "found"}[status.signed_in]
+            click.echo(f"{name:<10} {state}" + (f"\n{'':<10} {status.advice}" if status.advice else ""))
+        return
     if demo and (agents or branches or apply_winner):
         raise click.UsageError("--demo uses its own project; leave out --agent, --branch and --apply.")
     if not demo and bool(agents) == bool(branches):
