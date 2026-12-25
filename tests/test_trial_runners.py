@@ -1,6 +1,7 @@
 """Tests for the trial's test runners: reading commands and reports, and real node:test and Go trials."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -173,15 +174,25 @@ GO_TEST = ('package shop\n\nimport "testing"\n\nfunc Test{}(t *testing.T) {{\n\t
 JS = "module.exports.total = (cents, coupon, member) => {};\n"
 JS_TEST = ("const {{ test }} = require('node:test');\nconst assert = require('node:assert');\n"
            "const {{ total }} = require('./shop');\n\ntest('{}', () => {{\n  assert.strictEqual(total(10000, 20, {}), {});\n}});\n")
+TS = "export const total = (cents: number, coupon: number, member: number): number => {};\n"
+JEST_TEST = "const {{ total }} = require('./shop');\n\ntest('{}', () => {{\n  expect(total(10000, 20, {})).toBe({});\n}});\n"
+VITEST_TEST = "import {{ test, expect }} from 'vitest';\nimport {{ total }} from './shop';\n" + JEST_TEST.split("\n", 1)[1]
 PROJECTS = {
+    "jest": ("shop.js", JS, "{}.test.js", JEST_TEST, "package.json", json.dumps({"scripts": {"test": "jest"}})),
+    "vitest": ("shop.ts", TS, "{}.test.ts", VITEST_TEST, "package.json",
+               json.dumps({"type": "module", "scripts": {"test": "vitest"}})),
     "go": ("shop.go", GO, "{}_test.go", GO_TEST, "go.mod", "module example.com/shop\n\ngo 1.21\n"),
     "node": ("shop.js", JS, "{}.test.js", JS_TEST, "package.json", json.dumps({"scripts": {"test": "node --test"}})),
 }
 
 
-@pytest.mark.parametrize("program", ["go", "node"])
+@pytest.mark.parametrize("program", ["go", "node", "jest", "vitest"])
 def test_a_real_trial_in_another_language(program, tmp_path, monkeypatch):
-    if shutil.which(program) is None or shutil.which("git") is None or (program == "node" and shutil.which("npm") is None):
+    packages = program in ("jest", "vitest")
+    if packages and not os.environ.get("BUZZARD_TEST_NPM"):
+        pytest.skip("set BUZZARD_TEST_NPM=1 to download Jest and Vitest and test with them")
+    needed = {"go"} if program == "go" else {"node", "npm"}
+    if any(shutil.which(name) is None for name in needed | {"git"}):
         pytest.skip(f"{program} is not installed")
     if program == "node":
         version = subprocess.run(["node", "--version"], capture_output=True, text=True, check=True).stdout
@@ -194,6 +205,10 @@ def test_a_real_trial_in_another_language(program, tmp_path, monkeypatch):
     (root / manifest).write_text(content, encoding="utf-8")
     (root / source).write_text(code.format("cents * (100 - coupon) / 100"), encoding="utf-8")
     (root / test.format("shop")).write_text(tests.format("Coupon", 0, 8000), encoding="utf-8")
+    if packages:
+        subprocess.run([shutil.which("npm"), "install", "--save-dev", "--no-audit", "--no-fund", program], cwd=root,
+                       check=True, capture_output=True, timeout=300)
+        (root / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
     git(root, "init", "-q", "-b", "main")
     git(root, "add", ".")
     git(root, "commit", "-qm", "start")
@@ -211,6 +226,8 @@ def test_a_real_trial_in_another_language(program, tmp_path, monkeypatch):
     assert [item.ruling for item in result.contradictions] == ["disputed", "disputed"]
     assert [item.proving_tests for item in result.contestants] == [1, 1]
     assert not (directory / "worktrees").exists()
+    if packages:
+        assert (root / "node_modules" / program / "package.json").is_file()
 
 
 @pytest.mark.parametrize("path, first, second", [

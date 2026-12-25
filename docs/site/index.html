@@ -26,6 +26,7 @@
         <svg width="34" height="34" viewBox="140 135 225 230" fill="currentColor" aria-hidden="true"><path d="M156 150 274 212 304 266 254 246 174 192Z"/><path d="M174 192 254 246 242 312 182 350 238 274Z" opacity=".72"/><path d="M254 246 304 266 294 308 242 312Z" opacity=".5"/><path d="M304 266 338 238 352 248 348 260 334 264 308 296 294 308Z"/></svg>
         Buzzard Code</a>
       <a class="opt" href="#jury">The jury</a>
+      <a class="opt" href="#different">What's different</a>
       <a class="opt" href="#mcp">MCP</a>
       <a class="opt" href="#limits">Limits</a>
       <a href="#install">Install</a>
@@ -115,6 +116,24 @@ total([10000],
       </figure>
     </section>
 
+    <section id="different">
+      <h2>What changes when agents get cross-examined</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="One agent on its own compared with a Buzzard trial">
+        <table class="compare">
+          <thead><tr><td></td><th scope="col">One agent on its own</th><th scope="col">A Buzzard trial</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Who checks the work</th><td>The agent that wrote it</td><td class="good">The other agents' tests, and your original ones</td></tr>
+            <tr><th scope="row">When your request is unclear</th><td>You get one guess and may not notice</td><td class="good">You see each guess, and the test that separates them</td></tr>
+            <tr><th scope="row">When an agent deletes a test it broke</th><td>Easy to miss in a long diff</td><td class="good">Reported by name, and the original test still runs</td></tr>
+            <tr><th scope="row">When it says &ldquo;all tests pass&rdquo;</th><td>A sentence in the chat</td><td class="good">Buzzard ran them itself and shows the result</td></tr>
+            <tr><th scope="row">When two good solutions differ</th><td>You never see the other one</td><td class="good">A hung jury: you decide, with the evidence</td></tr>
+            <tr><th scope="row">Who decides</th><td>Often the model itself</td><td class="good">A fixed rule. Judging makes no model calls</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="intro">It works with Python, JavaScript, TypeScript and Go projects that use pytest, Jest, Vitest, Node's own test runner or go test. It also judges competing pull requests on GitHub: give them the same <code>trial:</code> label and the verdict arrives as a comment.</p>
+    </section>
+
     <section id="how">
       <h2>How a verdict is reached</h2>
       <ol class="steps">
@@ -159,11 +178,12 @@ buzzard trial --branch fix-a --branch fix-b</code></pre>
 <pre class="box" tabindex="0" aria-label="MCP configuration"><code>{
   "mcpServers": {
     "buzzard": {
-      "command": "buzzard",
-      "args": ["mcp"]
+      "command": "uvx",
+      "args": ["buzzard-code", "mcp"]
     }
   }
 }</code></pre>
+        <p class="dim">In Claude Code: <code>claude mcp add buzzard -- uvx buzzard-code mcp</code></p>
         <p class="dim">Tools: verify_changes, check_test_integrity, trial_branches.</p>
       </div>
     </section>

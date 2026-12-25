@@ -63,6 +63,17 @@ buzzard trial --branch fix-a --branch fix-b
 buzzard trial --list-agents     # which agents are installed and signed in
 ```
 
+### What makes it different
+
+| | One agent on its own | A Buzzard trial |
+|---|---|---|
+| **Who checks the work** | The agent that wrote it | The other agents' tests, and your original ones |
+| **When your request is unclear** | You get one guess and may not notice | You see each guess, and the test that separates them |
+| **When an agent deletes a test it broke** | Easy to miss in a long diff | Reported by name, and the original test still runs |
+| **When it says "all tests pass"** | A sentence in the chat | Buzzard ran them itself and shows the result |
+| **When two good solutions differ** | You never see the other one | A hung jury: you decide, with the evidence |
+| **Who decides** | Often the model itself | A fixed rule. Judging makes no model calls |
+
 ### A real one
 
 On 25 December 2026, Claude Code, Codex and Buzzard (on Gemini) got the same request: *"Members who use a coupon only get the coupon. Give them both discounts."* Each passed its own tests. Shortened output:
@@ -95,8 +106,12 @@ Every trial saves a self-contained HTML case file you can attach to a pull reque
 `buzzard mcp` is an MCP server, so another coding agent can check its work before it says "done":
 
 ```json
-{"mcpServers": {"buzzard": {"command": "buzzard", "args": ["mcp"]}}}
+{"mcpServers": {"buzzard": {"command": "uvx", "args": ["buzzard-code", "mcp"]}}}
 ```
+
+In Claude Code: `claude mcp add buzzard -- uvx buzzard-code mcp`
+
+<!-- mcp-name: io.github.balax-24/buzzard-code -->
 
 | Tool | What it does |
 |---|---|

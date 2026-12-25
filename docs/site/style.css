@@ -46,6 +46,7 @@ thead th{border-top:0;color:var(--soft)}
 tbody th,tfoot th{font-weight:700}
 tfoot td,tfoot th{border-top:2px solid var(--ink)}
 .good{color:var(--good);background:var(--goodbg)}.bad{color:var(--bad);background:var(--badbg)}.own{color:var(--soft)}
+#different .scroll{margin:28px 0}.compare thead td{border-top:0}.compare thead tr>*{border-top:0}
 .record .note{margin-top:18px;font-size:16px;color:var(--soft)}
 
 section{padding:clamp(72px,10vw,128px) 0 0}
