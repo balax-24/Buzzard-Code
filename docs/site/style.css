@@ -73,6 +73,7 @@ section{padding:clamp(72px,10vw,128px) 0 0}
 .dim{color:var(--soft)}
 figure{margin:0}figure img{width:100%;height:auto;display:block;border-radius:6px}
 figcaption{margin-top:10px;font-size:15px;color:var(--soft)}
+.run{grid-column:1/-1;max-width:860px}.run img{border:1px solid var(--line)}
 .limits{margin:36px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:0 64px}
 .limits li{border-top:1px solid var(--line);padding:18px 0}
 .limits strong{display:block}

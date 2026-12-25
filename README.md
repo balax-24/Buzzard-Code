@@ -16,7 +16,9 @@
   <a href="https://pypi.org/project/buzzard-code/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/buzzard-code?color=8b5cf6"></a>
 </p>
 
-<p align="center"><img src="docs/assets/welcome.png" alt="Buzzard Code welcome screen" width="760"></p>
+<p align="center"><img src="docs/assets/trial-run.gif" alt="A trial in the terminal: Claude Code and Codex are cleared, and Buzzard's own solution is contradicted by two tests, because it charges 7000 cents where the others charge 7200" width="860"></p>
+
+<p align="center"><sub>Three agents, one request, two different prices. Real output on the solutions the agents wrote on 25 December 2026, with the waiting shortened. <a href="#a-real-one">The story</a></sub></p>
 
 > **The model proposes. Code decides.**
 
@@ -86,7 +88,7 @@ Two more real runs: [a hung jury](https://balax-24.github.io/Buzzard-Code/cases/
 
 Every trial saves a self-contained HTML case file you can attach to a pull request.
 
-**Limits:** agreement is evidence, not proof. Cross-examination needs pytest for now; in other projects the gate decides alone. Worktrees are not a sandbox: agents and tests run as you, and Buzzard lists them and asks first. Claude Code, Codex and Buzzard have been run for real, on Windows; the built-in Gemini CLI and OpenCode commands have not, so one may need replacing with your own.
+**Limits:** agreement is evidence, not proof. Cross-examination works with pytest, Jest, Vitest, Node's built-in test runner and `go test`; in other projects the gate decides alone. JavaScript projects need their packages installed first, and npm workspaces and test commands with several steps (`tsc && jest`) are not supported yet. Worktrees are not a sandbox: agents and tests run as you, and Buzzard lists them and asks first. Claude Code, Codex and Buzzard have been run for real, on Windows; the built-in Gemini CLI and OpenCode commands have not, so one may need replacing with your own.
 
 ## Use the gate from another agent (MCP)
 
@@ -120,6 +122,8 @@ Buzzard separates those roles:
 | What plan mode allows | Code, not a request in the prompt |
 
 ## See it work
+
+<p align="center"><img src="docs/assets/welcome.png" alt="Buzzard Code welcome screen" width="760"></p>
 
 These screenshots come from a real Muse Glimmer session in the real terminal app, on a small demo repository with a deliberate bug. The approvals were pressed by a test script rather than by hand.
 
@@ -370,6 +374,8 @@ jobs:
       - run: pip install -e ".[test]"   # your project's own setup
       - uses: balax-24/Buzzard-Code@main
 ```
+
+**Several pull requests for one task.** Give them the same label, starting with `trial:` (for example `trial: refund bug`). On its next run, the action holds a trial between all open pull requests with that label and the same target branch, and comments with the verdict. The verdict never fails the check; the gate does. Pull requests from forks are left out, because a trial runs every solution's code in a job that may hold a token with write access. To run again when a label is added, use `on: {pull_request: {types: [opened, synchronize, reopened, labeled]}}`.
 
 Locally, the same check is `buzzard gate --base origin/main`.
 

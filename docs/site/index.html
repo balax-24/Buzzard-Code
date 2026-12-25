@@ -109,6 +109,10 @@ total([10000],
         <p class="dim">Shortened output of one run on 25 December 2026, with codex:gpt-6-luna and buzzard:gemini-3.5-flash-lite. Agents answer differently each time.</p>
         <p class="dim">Two more real runs: <a href="cases/hung-jury.html">a hung jury</a> and <a href="cases/ellipsis.html">a one-character dispute</a>. In the runs with Claude Code, Codex's Windows sandbox blocked Python, so it could not run its own tests before the trial did.</p>
       </div>
+      <figure class="run">
+        <picture><source srcset="trial-run.png" media="(prefers-reduced-motion: reduce)"><img src="trial-run.gif" width="1113" height="1064" loading="lazy" alt="The trial in a terminal: claude and codex are cleared, and buzzard is contradicted by two tests that other solutions satisfy"></picture>
+        <figcaption>The same three solutions, judged again. Real output, with the waiting shortened.</figcaption>
+      </figure>
     </section>
 
     <section id="how">
@@ -177,7 +181,7 @@ buzzard trial --branch fix-a --branch fix-b</code></pre>
       <h2>What a trial can't tell you</h2>
       <ul class="limits">
         <li><strong>Agreement isn't proof.</strong> Solutions can share the same mistake, and tests check only what they describe.</li>
-        <li><strong>Cross-examination needs pytest for now.</strong> In other projects the completion gate decides alone, and the case file says so.</li>
+        <li><strong>Not every test setup can be cross-examined.</strong> It works with pytest, Jest, Vitest, Node's built-in test runner and Go. In other projects, and in npm workspaces, the completion gate decides alone and the case file says so.</li>
         <li><strong>Worktrees aren't a sandbox.</strong> Agents and tests run as you, on your machine. Buzzard lists what will run and asks first.</li>
         <li><strong>Built-in agent commands are new.</strong> Claude Code, Codex and Buzzard have been run for real, on Windows. The Gemini CLI and OpenCode commands have not. If one doesn't fit your version, give your own.</li>
       </ul>
