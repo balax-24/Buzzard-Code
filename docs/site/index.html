@@ -35,7 +35,7 @@
       <h1>Put your coding agents on trial.</h1>
       <p class="lead">Give one task to several agents. Buzzard runs every agent's tests against every other agent's code, and shows you exactly where they disagree.</p>
       <div class="command">
-        <code id="demo">uvx --with pytest --from git+https://github.com/balax-24/Buzzard-Code buzzard trial --demo</code>
+        <code id="demo">uvx buzzard-code trial --demo</code>
         <button type="button" data-copy="demo" aria-label="Copy the demo command">Copy</button>
       </div>
       <p class="under">Holds a real trial on a small example. Needs <a href="https://docs.astral.sh/uv/">uv</a> and git, but no agent, model or API key.</p>
@@ -191,7 +191,7 @@ buzzard trial --branch fix-a --branch fix-b</code></pre>
       </div>
       <div>
         <div class="command">
-          <code id="get">uv tool install git+https://github.com/balax-24/Buzzard-Code</code>
+          <code id="get">uv tool install buzzard-code</code>
           <button type="button" data-copy="get" aria-label="Copy the install command">Copy</button>
         </div>
       </div>

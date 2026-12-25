@@ -13,6 +13,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-8b5cf6"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-8b5cf6">
+  <a href="https://pypi.org/project/buzzard-code/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/buzzard-code?color=8b5cf6"></a>
 </p>
 
 <p align="center"><img src="docs/assets/welcome.png" alt="Buzzard Code welcome screen" width="760"></p>
@@ -43,10 +44,10 @@
 Give one task to several coding agents, or point Buzzard at branches that already exist. **Every solution's tests run against every other solution's code**, and you see exactly where they disagree.
 
 ```bash
-uvx --with pytest --from git+https://github.com/balax-24/Buzzard-Code buzzard trial --demo
+uvx buzzard-code trial --demo
 ```
 
-That holds a real trial on a small example. It needs [uv](https://docs.astral.sh/uv/) and git, but no agent, model or API key.
+That holds a real trial on a small example. It needs [uv](https://docs.astral.sh/uv/) and git, but no agent, model or API key. To keep it, run `uv tool install buzzard-code`, which gives you the `buzzard` command.
 
 <p align="center"><img src="docs/assets/trial.png" alt="A case file with the verdict Hung jury: two solutions pass every test they ran but contradict each other, and a third deleted the test it broke" width="760"></p>
 
