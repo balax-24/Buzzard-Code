@@ -367,7 +367,7 @@ Live-tested so far: Muse Glimmer through OpenRouter, Gemini and Ollama, with res
 
 ## Pull request checks (GitHub Action)
 
-Buzzard Verify runs the completion gate on every pull request and posts the Evidence Report. It needs no model or API key:
+[Buzzard Verify](https://github.com/marketplace/actions/buzzard-verify) runs the completion gate on every pull request and posts the Evidence Report. It needs no model or API key:
 
 ```yaml
 # .github/workflows/buzzard-verify.yml
@@ -387,7 +387,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[test]"   # your project's own setup
-      - uses: balax-24/Buzzard-Code@main
+      - uses: balax-24/Buzzard-Code@v1
 ```
 
 **Several pull requests for one task.** Give them the same label, starting with `trial:` (for example `trial: refund bug`). On its next run, the action holds a trial between all open pull requests with that label and the same target branch, and comments with the verdict. The verdict never fails the check; the gate does. Pull requests from forks are left out, because a trial runs every solution's code in a job that may hold a token with write access. To run again when a label is added, use `on: {pull_request: {types: [opened, synchronize, reopened, labeled]}}`.
