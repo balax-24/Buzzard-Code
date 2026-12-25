@@ -15,6 +15,9 @@ from cli.main import main
 from verification.pr_gate import DEFAULT_GOAL, GateError, comment_body, gate_goal, run_pr_gate
 
 ROOT = Path(__file__).resolve().parent.parent
+BUILDER = ROOT / "packaging" / "build_public_repo.py"
+# The public repository holds the generated copy at its root and does not have the generator
+ACTION = ROOT / "packaging" / "public_action.yml" if BUILDER.is_file() else ROOT / "action.yml"
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
 
@@ -110,7 +113,7 @@ def test_cli_exit_codes_json_and_report_file(repo, tmp_path):
 
 
 def test_action_definition_runs_the_gate_and_comments():
-    action = yaml.safe_load((ROOT / "packaging" / "public_action.yml").read_text(encoding="utf-8"))
+    action = yaml.safe_load(ACTION.read_text(encoding="utf-8"))
     assert action["runs"]["using"] == "composite"
     assert set(action["inputs"]) == {"base", "python-version", "comment", "github-token"}
     scripts = "\n".join(step.get("run", "") for step in action["runs"]["steps"])
@@ -123,13 +126,14 @@ def test_action_definition_runs_the_gate_and_comments():
         assert "github.event.pull_request.title" not in step.get("run", "")
 
 
+@pytest.mark.skipif(not BUILDER.is_file(), reason="the generator is not part of the public repository")
 def test_public_repo_contains_the_action(tmp_path):
     output = tmp_path / "public"
-    built = subprocess.run([sys.executable, str(ROOT / "packaging" / "build_public_repo.py"), str(output)],
+    built = subprocess.run([sys.executable, str(BUILDER), str(output)],
                            capture_output=True, text=True, check=False)
     assert built.returncode == 0, built.stderr
     assert (output / "action.yml").read_text(encoding="utf-8") == \
-        (ROOT / "packaging" / "public_action.yml").read_text(encoding="utf-8")
+        ACTION.read_text(encoding="utf-8")
 
 
 def find_bash():
@@ -163,7 +167,7 @@ def test_action_holds_a_trial_between_labelled_pull_requests(repo, tmp_path, num
     }.items():
         (tools / name).write_text(f"#!/bin/bash\n{script}\n", encoding="utf-8", newline="\n")
         (tools / name).chmod(0o755)
-    action = yaml.safe_load((ROOT / "packaging" / "public_action.yml").read_text(encoding="utf-8"))
+    action = yaml.safe_load(ACTION.read_text(encoding="utf-8"))
     step = next(item for item in action["runs"]["steps"] if item.get("id") == "trial")
     script = tmp_path / "step.sh"
     script.write_text(f'export PATH="$(cd "{tools.as_posix()}" && pwd):$PATH"\n{step["run"]}', encoding="utf-8", newline="\n")
