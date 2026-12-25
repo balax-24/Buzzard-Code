@@ -55,8 +55,26 @@ In this example all three solutions pass their own tests. One deleted a test it 
 ```bash
 buzzard trial "Fix the refund rounding bug" --agent claude --agent codex
 buzzard trial "Fix the refund rounding bug" --agent buzzard --agent mine="my-agent {prompt}"
+buzzard trial "Fix the refund rounding bug" --agent codex:MODEL_A --agent codex:MODEL_B
 buzzard trial --branch fix-a --branch fix-b
+buzzard trial --list-agents     # which agents are installed and signed in
 ```
+
+### A real one
+
+On 25 December 2026 two Codex models and Buzzard (on Gemini) got the same request: *"Make preview() end at a whole word and show an ellipsis when text was cut."* Each passed its own tests. Shortened output:
+
+```text
+codex-gpt-6-luna                contradicted by 2 tests that other solutions satisfy
+codex-gpt-5.6-luna              cleared, winner
+buzzard-gemini-3.5-flash-lite   cleared
+
+fails on codex-gpt-6-luna: AssertionError: assert 'Hello…' == 'Hello...'
+```
+
+One agent used the character `…`, the other two typed `...`. Neither is wrong, because the request never said. The majority rule settled it, and the [case file](https://balax-24.github.io/Buzzard-Code/cases/ellipsis.html) names the tests so a person can overrule it. This is one run; agents answer differently each time.
+
+### How it decides
 
 1. Each solution starts from the same files in its own git worktree. Your project is not touched unless you add `--apply`.
 2. The completion gate runs the project's tests on each one, and reports existing tests that were removed, skipped or weakened.
@@ -65,7 +83,7 @@ buzzard trial --branch fix-a --branch fix-b
 
 Every trial saves a self-contained HTML case file you can attach to a pull request.
 
-**Limits:** agreement is evidence, not proof. Cross-examination needs pytest for now; in other projects the gate decides alone. Worktrees are not a sandbox: agents and tests run as you, and Buzzard lists them and asks first. Trials are tested with scripted agents, not yet with each real tool, so a built-in command may need replacing with your own.
+**Limits:** agreement is evidence, not proof. Cross-examination needs pytest for now; in other projects the gate decides alone. Worktrees are not a sandbox: agents and tests run as you, and Buzzard lists them and asks first. Codex and Buzzard have been run for real, on Windows; the built-in Claude Code, Gemini CLI and OpenCode commands have not, so one may need replacing with your own.
 
 ## Use the gate from another agent (MCP)
 

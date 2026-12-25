@@ -89,6 +89,25 @@ return [share + (person &gt;= people - extra)
       <div class="ruling" id="ruling" aria-live="polite"><p>Pick one to see Buzzard's ruling.</p></div>
     </section>
 
+    <section id="real" class="two">
+      <div>
+        <h2>Three real agents, one vague request</h2>
+        <p>"Show an ellipsis when text was cut." Two Codex models and Buzzard on Gemini each wrote code and tests, and each passed its own tests. One had used <code>&hellip;</code> as a single character; the other two typed three dots.</p>
+        <p>Neither is wrong; the request didn't say. The majority rule settled it, and the case file names the exact tests, so you can overrule it before you merge.</p>
+        <p><a href="cases/ellipsis.html">Open the case file from this run</a></p>
+      </div>
+      <div>
+<pre class="box" tabindex="0" aria-label="Output of a trial with three real agents"><code>codex-gpt-6-luna   contradicted by 2 tests
+                   that other solutions satisfy
+codex-gpt-5.6-luna              cleared, winner
+buzzard-gemini-3.5-flash-lite   cleared
+
+<span class="dim">fails on codex-gpt-6-luna:</span>
+assert 'Hello&hellip;' == 'Hello...'</code></pre>
+        <p class="dim">Shortened output of one run on 25 December 2026. Agents answer differently each time.</p>
+      </div>
+    </section>
+
     <section id="how">
       <h2>How a verdict is reached</h2>
       <ol class="steps">
@@ -109,13 +128,17 @@ return [share + (person &gt;= people - extra)
 <pre class="box" tabindex="0" aria-label="Trial commands"><code>buzzard trial "Fix the refund rounding bug" \
   --agent claude --agent codex --agent gemini
 
+<span class="dim"># the same agent on two models</span>
+buzzard trial "Fix the refund rounding bug" \
+  --agent codex:MODEL_A --agent codex:MODEL_B
+
 <span class="dim"># any other command-line agent</span>
 buzzard trial "Fix the refund rounding bug" \
   --agent buzzard --agent mine="my-agent {prompt}"
 
 <span class="dim"># branches that already exist</span>
 buzzard trial --branch fix-a --branch fix-b</code></pre>
-        <p class="dim">Built-in names: buzzard, claude, codex, gemini, opencode.</p>
+        <p class="dim">Built-in names: buzzard, claude, codex, gemini, opencode. <code>buzzard trial --list-agents</code> shows which ones are ready.</p>
       </div>
     </section>
 
@@ -153,7 +176,7 @@ buzzard trial --branch fix-a --branch fix-b</code></pre>
         <li><strong>Agreement isn't proof.</strong> Solutions can share the same mistake, and tests check only what they describe.</li>
         <li><strong>Cross-examination needs pytest for now.</strong> In other projects the completion gate decides alone, and the case file says so.</li>
         <li><strong>Worktrees aren't a sandbox.</strong> Agents and tests run as you, on your machine. Buzzard lists what will run and asks first.</li>
-        <li><strong>Built-in agent commands are new.</strong> The trial is tested with scripted agents, not yet with each real tool. If a built-in command doesn't fit your version, give your own.</li>
+        <li><strong>Built-in agent commands are new.</strong> Codex and Buzzard have been run for real, on Windows. The Claude Code, Gemini CLI and OpenCode commands have not. If one doesn't fit your version, give your own.</li>
       </ul>
     </section>
 
