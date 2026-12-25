@@ -9,9 +9,13 @@ shared across:
 - Adversarial holdout evaluation
 """
 
+from __future__ import annotations
+
 from enum import Enum
-from typing import Any, Dict, List, Optional
-import torch
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
+
+if TYPE_CHECKING:
+    import torch
 
 
 class FormatMode(str, Enum):
@@ -133,6 +137,8 @@ class CanonicalPromptFormatter:
         """
         Tokenizes a transition record with exact prompt instruction masking (-100 for labels on prompt tokens).
         """
+        import torch  # only training needs it; the runtime must work without it
+
         active_mode = mode or cls.DEFAULT_MODE
         prompt = record.prompt_text.strip()
         completion = record.target_completion.strip()
