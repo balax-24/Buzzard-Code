@@ -1,13 +1,26 @@
 [project]
 name = "buzzard-code"
-version = "1.0.0"
+version = "1.1.0"
 description = "Buzzard Code — terminal coding agent that must prove its work"
 readme = "README.md"
 authors = [
     { name = "Balaharish Saravanan", email = "balaharish0202@gmail.com" }
 ]
 license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
+keywords = ["ai", "coding-agent", "code-review", "testing", "verification", "mcp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+]
 dependencies = [
     "click>=8.1.7",
     "rich>=13.7.1",
@@ -15,10 +28,16 @@ dependencies = [
     "pydantic>=2.6.4",
     "playwright>=1.62.0",
     "psutil>=5.9",
+    "pytest>=8.0.0",
     "pyyaml>=6.0.3",
     "requests>=2.31",
     "textual>=8.2.8",
 ]
+
+[project.urls]
+Homepage = "https://balax-24.github.io/Buzzard-Code/"
+Source = "https://github.com/balax-24/Buzzard-Code"
+Issues = "https://github.com/balax-24/Buzzard-Code/issues"
 
 [project.scripts]
 buzzard = "cli.main:main"

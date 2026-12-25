@@ -21,10 +21,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, TextIO
 
+from core.version import VERSION
+
 logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
-SERVER_VERSION = "1.0.0"
 MAX_TEXT = 60_000
 
 
@@ -157,7 +158,7 @@ def handle_message(workspace: Path, message: Any) -> Optional[Dict[str, Any]]:
         result: Dict[str, Any] = {
             "protocolVersion": requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "buzzard-code", "title": "Buzzard Code", "version": SERVER_VERSION},
+            "serverInfo": {"name": "buzzard-code", "title": "Buzzard Code", "version": VERSION},
             "instructions": "Before you tell the user a coding task is finished, call verify_changes and report its verdict.",
         }
     elif method == "ping":

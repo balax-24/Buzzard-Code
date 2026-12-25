@@ -98,7 +98,8 @@ def run_status(config: Optional[Dict[str, Any]] = None):
     table.add_column("Value", style="bright_white")
 
     from tools.filesystem import get_active_workspace
-    table.add_row("Version", "1.0.0")
+    from core.version import VERSION
+    table.add_row("Version", VERSION)
     table.add_row("Provider", provider_name.capitalize())
     table.add_row("Model", model_name)
     table.add_row("Workspace", str(get_active_workspace()))

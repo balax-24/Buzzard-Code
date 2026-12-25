@@ -19,6 +19,7 @@ from core.config import (
 )
 from cli.setup_wizard import is_first_run, run_first_run_wizard
 from cli.main import main
+from core.version import VERSION
 
 def test_setup_state_persistence(tmp_path, monkeypatch):
     """Verifies that persistent setup state saves and loads correctly."""
@@ -58,14 +59,14 @@ def test_version_option_fast_return():
     runner = CliRunner()
     result = runner.invoke(main, ["--version"])
     assert result.exit_code == 0
-    assert "Buzzard Code, version 1.0.0" in result.output
+    assert f"Buzzard Code, version {VERSION}" in result.output
 
 def test_version_command():
     """Verifies that buzzard version command returns version string."""
     runner = CliRunner()
     result = runner.invoke(main, ["version"])
     assert result.exit_code == 0
-    assert "Buzzard Code v1.0.0" in result.output
+    assert f"Buzzard Code v{VERSION}" in result.output
 
 def test_first_run_wizard_non_interactive(tmp_path, monkeypatch):
     """Verifies that first-run wizard in non-interactive environment defaults safely and sets state."""

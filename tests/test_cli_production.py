@@ -8,6 +8,7 @@ from cli.main import main
 from security.kill_switch import KillSwitch
 from core.config import DEFAULT_CONFIG
 from core.project import init_project
+from core.version import VERSION
 
 @pytest.fixture
 def runner():
@@ -16,7 +17,7 @@ def runner():
 def test_cli_version(runner):
     result = runner.invoke(main, ["version"])
     assert result.exit_code == 0
-    assert "1.0.0" in result.output
+    assert VERSION in result.output
 
 def test_cli_help(runner):
     result = runner.invoke(main, ["--help"])
@@ -33,7 +34,7 @@ def test_cli_status(runner):
     assert result.exit_code == 0
     assert "BUZZARD CODE STATUS" in result.output
     assert "Version" in result.output
-    assert "1.0.0" in result.output
+    assert VERSION in result.output
 
 def test_cli_config_commands(runner):
     # show

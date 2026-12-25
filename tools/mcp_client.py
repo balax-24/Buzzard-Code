@@ -42,6 +42,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from core.version import VERSION
 from sandbox.container import _scrubbed_host_env
 from tools.registry import ToolCategory, ToolRegistry
 
@@ -111,7 +112,7 @@ class _Connection:
         result = self.request("initialize", {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {},
-            "clientInfo": {"name": "buzzard-code", "version": "1.0.0"},
+            "clientInfo": {"name": "buzzard-code", "version": VERSION},
         }) or {}
         capabilities = result.get("capabilities") if isinstance(result, dict) else None
         self.capabilities = capabilities if isinstance(capabilities, dict) else {}

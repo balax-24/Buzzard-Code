@@ -18,10 +18,11 @@ from cli.commands import (
 from cli.interactive import start_interactive_session
 from cli.setup_wizard import is_first_run, run_first_run_wizard
 from core.project import init_project
+from core.version import VERSION
 from cli.renderer import console
 
 @click.group(invoke_without_command=True)
-@click.version_option(version="1.0.0", prog_name="Buzzard Code")
+@click.version_option(version=VERSION, prog_name="Buzzard Code")
 @click.option("--skip-toolchain", is_flag=True, default=False, help="Bypass mandatory toolchain bootstrap check (development only).")
 @click.option("--profile", is_flag=True, default=False, help="Enable detailed performance profiling breakdown.")
 @click.option("--no-tui", is_flag=True, default=False, help="Disable TUI and use legacy line-based interactive REPL.")
@@ -29,7 +30,7 @@ from cli.renderer import console
 @click.pass_context
 def main(ctx, skip_toolchain, profile, no_tui, react):
     """
-    Buzzard Code v1.0 — a terminal coding agent that must prove its work.
+    Buzzard Code — a terminal coding agent that must prove its work.
     If no command is provided, starts an interactive shell session.
     """
     if ctx.invoked_subcommand is None:
@@ -498,7 +499,7 @@ def version():
     """
     Display the software version.
     """
-    click.echo("Buzzard Code v1.0.0")
+    click.echo(f"Buzzard Code v{VERSION}")
 
 @main.command()
 @click.option("--model", "-m", multiple=True, help="Specific model(s) to benchmark.")
