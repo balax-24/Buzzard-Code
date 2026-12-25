@@ -63,6 +63,7 @@ from storage.assessment_logger import AssessmentLogger, summarize_tool_output
 from agent.planner import Planner, PlannerDecision
 from agent.tool_executor import ToolExecutor, ToolExecutionResult
 from agent.context_manager import ContextManager
+from agent.history_limits import SMALL as SMALL_HISTORY, history_limits_for
 from agent.workspace_checkpoints import CheckpointError, create_workspace_checkpoint
 from agent.loop_controller import LoopRecoveryController, StuckLoopDetector
 from intelligence.attack_graph import AttackGraph
@@ -231,7 +232,7 @@ class AgentLoop:
             duration_seconds=self.config.get("budget_duration", 3600),
             max_tool_calls=self.config.get("budget_max_tools", 500),
             max_requests=self.config.get("budget_max_requests", 1000),
-            max_model_tokens=self.config.get("budget_max_tokens", 500_000),
+            max_model_tokens=self.config.get("budget_max_tokens", SMALL_HISTORY.run_tokens),
         )
         self.context_manager = ContextManager(
             max_context_tokens=self.config.get("num_ctx", 8192),
@@ -367,7 +368,7 @@ class AgentLoop:
             self.budget.elapsed_seconds,
         ) if budget is not None else None
         if reason is None and self.budget.is_exceeded():
-            reason = "run budget reached (time or tool-call limit)"
+            reason = "run budget reached (time, token or tool-call limit)"
         return reason
 
     def _compact_message_history(self, raw_messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -385,11 +386,13 @@ class AgentLoop:
                 messages=raw_messages,
                 current_plan_index=getattr(self, "ui_current_plan_index", 0),
             )
+            # Read on every turn: failover can switch to a model with a different window
+            limits = history_limits_for(self.provider)
             compacted = compact_coding_history(
                 messages=raw_messages,
                 ledger=ledger,
-                max_recent_messages=self.context_manager.max_recent_turns,
-                max_total_chars=self.context_manager.max_total_history_chars,
+                max_recent_messages=limits.recent_messages,
+                max_total_chars=limits.history_chars,
             )
         else:
             compacted = self.context_manager.compact_messages(
@@ -1072,6 +1075,8 @@ class AgentLoop:
         # Initialize conversation messages
         is_coding = bool(self.subagent_role) or is_coding_task(task_goal)
         self._is_coding_task = is_coding
+        if is_coding and "budget_max_tokens" not in self.config:
+            self.budget.config.max_model_tokens = history_limits_for(self.provider).run_tokens
         self._setup_task_budget(is_coding, session_id)
         checkpointing_enabled = is_coding
         checkpoint_history: Dict[int, List[Dict[str, Any]]] = {}
@@ -1461,6 +1466,7 @@ class AgentLoop:
                     last_turn_signature = turn_signature
                     if repeated_turns >= MAX_REPEATED_TURNS:
                         status = TaskStatus.FAILED
+                        self.last_error = "Stopped: the model kept repeating the same action."
                         if not self.ui_active:
                             console.print("[bold red]Stopped: the model kept repeating the same action.[/bold red]")
                         break
@@ -1784,6 +1790,8 @@ class AgentLoop:
                         if self.recovery_controller.max_redirects_exceeded():
                             # A stuck coding task has not passed its completion gate
                             status = TaskStatus.FAILED if is_coding else TaskStatus.COMPLETED
+                            if is_coding:
+                                self.last_error = f"Stopped: the model was stuck in a loop on {loop_tool}."
                             break
                         _redirected = True
                         break
@@ -2081,7 +2089,7 @@ class AgentLoop:
                         tool_name=tool_name,
                         raw_output=raw_res_str,
                         state=self.canonical_state,
-                        max_chars=1200
+                        max_chars=(history_limits_for(self.provider) if is_coding else SMALL_HISTORY).tool_output_chars
                     )
 
 
@@ -2160,6 +2168,8 @@ class AgentLoop:
                             console.print(f"\n[bold yellow]⚡ Action budget limit reached ({self.max_actions} actions). Concluding assessment.[/bold yellow]\n")
                         # A coding task that ran out of actions has not passed its completion gate
                         status = TaskStatus.FAILED if is_coding else TaskStatus.COMPLETED
+                        if is_coding:
+                            self.last_error = f"Stopped: tool-call limit reached ({self.max_actions})."
                         break
 
 
@@ -2173,6 +2183,17 @@ class AgentLoop:
 
                 # Brief sleep between iterations
                 time.sleep(0.5)
+            else:
+                if is_coding:
+                    # Record what the work so far proves, and let the user continue it
+                    verified = self._verify_coding_task(task_goal, policy_engine)
+                    state = "The completion gate passes on the work so far, but the model had not declared it finished." \
+                        if verified.passed else "The completion gate does not pass on the work so far."
+                    self.last_error = (
+                        f"Stopped: turn limit reached ({self.max_iterations}). {state} Raise max_turns in task_budget "
+                        f"and resume with `/tasks resume {session_id}` or `buzzard exec {session_id} --resume`."
+                    )
+                    status = TaskStatus.PAUSED
 
         except KeyboardInterrupt:
             if not self.ui_active:

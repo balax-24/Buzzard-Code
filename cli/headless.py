@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from agent.run_session import ALLOW, DENY, ApprovalRequest, RunOutcome, RunSession
+from agent.run_session import ALLOW, DEFAULT_CODING_TURNS, DENY, ApprovalRequest, RunOutcome, RunSession
 
 EDIT_TOOLS = frozenset({
     "file_edit", "file.edit", "file_write", "file.write", "file_move", "multi_edit", "apply_patch", "lsp_rename", "workspace_rewind",
@@ -59,7 +59,7 @@ def run_headless(
     plan: bool = False,
     model: Optional[str] = None,
     provider_factory: Optional[Any] = None,
-    max_iterations: int = 25,
+    max_iterations: int = DEFAULT_CODING_TURNS,
     resume: bool = False,
 ) -> Dict[str, Any]:
     """Runs one coding task without a UI and returns a JSON-ready result."""

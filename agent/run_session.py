@@ -35,6 +35,7 @@ DENY = "deny"
 DECISIONS = (ALLOW, ALLOW_SESSION, DENY)
 PLAN_MODE_SUFFIX = " Do not change any files; produce a plan."
 MAX_CONVERSATION_MESSAGES = 20
+DEFAULT_CODING_TURNS = 60
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,7 @@ class RunSession:
         ask_approval: AskApproval,
         on_delta: Optional[Callable[[str], None]] = None,
         event_bus: Optional[Any] = None,
-        max_iterations: int = 25,
+        max_iterations: int = DEFAULT_CODING_TURNS,
     ):
         self.provider = provider
         self.registry = registry

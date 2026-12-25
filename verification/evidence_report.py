@@ -45,7 +45,9 @@ def build_evidence_report(verification: Any, workspace: str, approved: int, deni
     elif command:
         lines.append(f"- ○ Tests: `{command}` was not run")
     else:
-        lines.append("- ○ Tests: not checked (no test runner found)")
+        rejected = getattr(verification, "passed", None) is False
+        lines.append("- ○ Tests: not run (the gate stopped earlier)" if rejected
+                     else "- ○ Tests: not checked (no test runner found)")
 
     environment = getattr(verification, "test_environment", "host")
     if command and isinstance(environment, str) and environment != "host":

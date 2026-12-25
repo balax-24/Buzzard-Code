@@ -130,6 +130,14 @@ def test_a_budget_raises_the_fixed_turn_limit(workspace):
     assert budgeted.calls == 7
 
 
+def test_running_out_of_turns_says_so_and_can_be_resumed(workspace):
+    outcome = session(workspace, Reader(), max_iterations=2).run(
+        GOAL, "localhost", ["localhost"], session_id="task-turns")
+    assert outcome.status == "paused"
+    assert "turn limit reached (2)" in outcome.error and "completion gate" in outcome.error
+    assert load_journal("task-turns").unfinished
+
+
 def test_unknown_price_with_a_money_limit_warns(workspace):
     events = []
     bus = EventBus()

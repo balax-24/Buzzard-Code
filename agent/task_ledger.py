@@ -164,11 +164,18 @@ def compact_coding_history(
     max_recent_messages: int = 6,
     max_total_chars: int = 24000,
 ) -> list[dict[str, Any]]:
-    """Preserve the system prompt, original goal, task ledger and recent valid turns."""
+    """
+    Returns the whole conversation while it fits the limits. Once it does not, keeps the system
+    prompt, original goal, task ledger and recent valid turns.
+    """
     if not messages:
         return []
     if max_recent_messages < 0 or max_total_chars < 1:
         raise ValueError("history limits must be non-negative and max_total_chars positive")
+
+    if len(messages) <= max_recent_messages and sum(map(_message_size, messages)) <= max_total_chars:
+        # Without the ledger, which changes every turn and would defeat the provider's prompt cache
+        return repair_tool_call_pairs([messages[0], *map(_safe_copy, messages[1:])])
 
     system_message = dict(messages[0])
     goal_index = next(
@@ -195,12 +202,8 @@ def compact_coding_history(
     remaining = max(0, max_total_chars - base_chars)
     selected: list[dict[str, Any]] = []
     for original in reversed(recent):
-        message = dict(original)
-        if "thinking" in message:
-            message["thinking"] = ""
+        message = _safe_copy(original)
         content = str(message.get("content", ""))
-        if message.get("role") in {"tool", "user"}:
-            content = sanitize_untrusted_data(content)
         if len(content) > remaining:
             if not selected and remaining:
                 content = content[-remaining:]
@@ -212,6 +215,20 @@ def compact_coding_history(
     compact.extend(reversed(selected))
     repaired = repair_tool_call_pairs(compact)
     return _bound_messages(repaired, max_total_chars)
+
+
+def _message_size(message: dict[str, Any]) -> int:
+    return len(str(message.get("content") or "")) + len(str(message.get("tool_calls") or ""))
+
+
+def _safe_copy(original: dict[str, Any]) -> dict[str, Any]:
+    """A copy without private reasoning, and with untrusted text neutralised."""
+    message = dict(original)
+    if "thinking" in message:
+        message["thinking"] = ""
+    if message.get("role") in {"tool", "user"}:
+        message["content"] = sanitize_untrusted_data(str(message.get("content", "")))
+    return message
 
 
 def _parse_arguments(value: Any) -> dict[str, Any]:
