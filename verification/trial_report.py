@@ -86,6 +86,34 @@ def render_text(result: TrialResult) -> str:
     return "\n".join(lines)
 
 
+def _code(text: str) -> str:
+    """Repository text as Markdown code, so it cannot add markup, links or mentions to a comment."""
+    return f"`{_short(text).replace('`', chr(39)).replace('|', '¦') or ' '}`"
+
+
+def render_markdown(result: TrialResult) -> str:
+    """A pull request comment."""
+    rows = [f"| {_code(item.name)} | {'✅ cleared' if item.cleared else '❌ ' + _code(_standing(item))} "
+            f"| {item.proving_tests} | {item.changed_lines} |" for item in result.contestants]
+    title = _VERDICTS[result.verdict] + (f": {_code(result.winner)}" if result.winner else "")
+    body = [f"## ⚖️ {title}", "", _code(result.reason), "",
+            "| Solution | Finding | New proving tests | Changed lines |", "|---|---|---|---|", *rows, ""]
+    if result.contradictions:
+        body += ["### Where they disagree", ""]
+        for item in result.contradictions[:MAX_LISTED]:
+            body += [f"- **{item.ruling.capitalize()}:** {_code(_test_name(item.test))} from {_code(item.witness)} "
+                     f"fails on {', '.join(map(_code, item.contradicted_by))}: {_code(item.message or 'no message')}"]
+        if len(result.contradictions) > MAX_LISTED:
+            body.append(f"- and {len(result.contradictions) - MAX_LISTED} more")
+        body.append("")
+    if not result.cross_examined:
+        note = result.cross_examination_note or "fewer than two solutions changed anything"
+        body += [f"Not cross-examined: {_code(note)}", ""]
+    body.append("Each solution's tests ran against every other solution. A fixed rule decided; no model judged. "
+                "Agreement is evidence, not proof.")
+    return "\n".join(body) + "\n"
+
+
 _STYLE = """
 :root{color-scheme:light dark;--bg:#f3f3f6;--card:#fff;--ink:#15131d;--soft:#5b5768;--line:#d9d7e0;--accent:#6d28d9;
 --good:#0b6b46;--goodbg:#ddf2e8;--bad:#b3202c;--badbg:#fbe3e4;--mid:#805400;--midbg:#faedcf}

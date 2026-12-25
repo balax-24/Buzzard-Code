@@ -1,6 +1,7 @@
 """Tests for `buzzard gate` and the Buzzard Verify GitHub Action (roadmap F4)."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -115,6 +116,8 @@ def test_action_definition_runs_the_gate_and_comments():
     scripts = "\n".join(step.get("run", "") for step in action["runs"]["steps"])
     assert 'buzzard gate --base "$BASE"' in scripts and "gh pr comment" in scripts
     assert action["outputs"]["passed"]["value"] == "${{ steps.gate.outputs.passed }}"
+    trial = next(step for step in action["runs"]["steps"] if step.get("id") == "trial")
+    assert "head.repo.fork" in trial["if"] and "isCrossRepository | not" in trial["run"]
     # untrusted pull request text reaches the script only through environment variables
     for step in action["runs"]["steps"]:
         assert "github.event.pull_request.title" not in step.get("run", "")
@@ -127,3 +130,54 @@ def test_public_repo_contains_the_action(tmp_path):
     assert built.returncode == 0, built.stderr
     assert (output / "action.yml").read_text(encoding="utf-8") == \
         (ROOT / "packaging" / "public_action.yml").read_text(encoding="utf-8")
+
+
+def find_bash():
+    """On Windows, Git's own bash; the one on PATH may be the WSL launcher."""
+    if sys.platform != "win32":
+        return shutil.which("bash")
+    folders = Path(shutil.which("git") or "").resolve().parents
+    return next((str(folder / "bin" / "bash.exe") for folder in folders if (folder / "bin" / "bash.exe").is_file()), None)
+
+
+@pytest.mark.skipif(shutil.which("git") is None or find_bash() is None, reason="bash is not installed")
+@pytest.mark.parametrize("numbers, verdict", [("1 2", "hung_jury"), ("1", None)])
+def test_action_holds_a_trial_between_labelled_pull_requests(repo, tmp_path, numbers, verdict):
+    """Runs the action's real script; only `gh` is a stand-in."""
+    base = git(repo, "rev-parse", "main")
+    for number, body in ((1, "a + b"), (2, "b + a + (a == b)")):
+        git(repo, "checkout", "-q", "-B", f"work-{number}", "main")
+        value = {1: 4, 2: 5}[number]
+        commit(repo, f"solution {number}", {
+            "calc.py": f"def add(a, b):\n    return {body}\n",
+            "test_calc.py": f"from calc import add\n\ndef test_double():\n    assert add(2, 2) == {value}\n"})
+        git(repo, "update-ref", f"refs/pull/{number}/head", "HEAD")
+    checkout = tmp_path / "checkout"
+    git(tmp_path, "clone", "-q", "-b", "main", str(repo), str(checkout))
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    listed = "\\n".join(numbers.split())
+    for name, script in {
+        "gh": f'if [ "$2" = view ]; then echo "trial: add"; else printf "{listed}\\n"; fi',
+        "buzzard": f'test -z "$GH_TOKEN" || exit 9\nexec "{Path(sys.executable).as_posix()}" -m cli.main "$@"',
+    }.items():
+        (tools / name).write_text(f"#!/bin/bash\n{script}\n", encoding="utf-8", newline="\n")
+        (tools / name).chmod(0o755)
+    action = yaml.safe_load((ROOT / "packaging" / "public_action.yml").read_text(encoding="utf-8"))
+    step = next(item for item in action["runs"]["steps"] if item.get("id") == "trial")
+    script = tmp_path / "step.sh"
+    script.write_text(f'export PATH="$(cd "{tools.as_posix()}" && pwd):$PATH"\n{step["run"]}', encoding="utf-8", newline="\n")
+    files = {name: tmp_path / name for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "TRIAL")}
+    ran = subprocess.run(
+        [find_bash(), "--noprofile", "--norc", "-eo", "pipefail", str(script)], cwd=checkout, capture_output=True,
+        text=True, encoding="utf-8", timeout=300, check=False,
+        env={**os.environ, **{name: path.as_posix() for name, path in files.items()}, "PYTHONPATH": str(ROOT),
+             "PYTHONUTF8": "1", "GH_TOKEN": "x", "BASE": base, "TARGET": "main", "TITLE": "--Fix add", "PR": "1",
+             "GITHUB_REPOSITORY": "o/r"})
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    if verdict is None:
+        assert "a trial needs two" in ran.stdout and not files["TRIAL"].exists()
+        return
+    assert files["GITHUB_OUTPUT"].read_text(encoding="utf-8").strip() == f"verdict={verdict}", ran.stdout + ran.stderr
+    comment = files["TRIAL"].read_text(encoding="utf-8")
+    assert "Hung jury" in comment and "`pr-1`" in comment and "`pr-2`" in comment

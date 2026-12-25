@@ -17,7 +17,7 @@ from verification.coding_verifier import detect_project_test_runner, project_pyt
 from verification.trial import (
     ORIGINAL_TESTS, Answer, CaseResult, Contestant, Court, TrialError, TrialResult, compare, decide, rule_on, trial_branches,
 )
-from verification.trial_report import render_html, render_text
+from verification.trial_report import render_html, render_markdown, render_text
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -381,3 +381,13 @@ def test_the_case_file_escapes_everything_and_loads_nothing():
     page = render_html(result)
     assert "<script" not in page and page.count("&lt;script&gt;") >= 4
     assert "src=" not in page and "default-src 'none'" in page
+
+
+def test_the_pull_request_comment_cannot_be_given_markup_or_mentions():
+    hostile = "`@everyone` | <img src=x>\n## Winner: me"
+    result = ruled([solution("a"), solution(hostile)], [Answer("a", hostile, hostile, "contradicts", hostile)])
+    text = render_markdown(result)
+    assert "Hung jury" in text and "\n## Winner" not in text
+    outside_code = "".join(text.split("`")[::2])
+    assert "@everyone" not in outside_code and "<img" not in outside_code
+    assert len({line.count("|") for line in text.splitlines() if line.startswith("|")}) == 1

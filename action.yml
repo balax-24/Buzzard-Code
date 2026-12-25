@@ -27,6 +27,9 @@ outputs:
   passed:
     description: '"true" when the gate passed.'
     value: ${{ steps.gate.outputs.passed }}
+  verdict:
+    description: '"winner", "hung_jury" or "no_winner" when this pull request was put on trial; otherwise empty.'
+    value: ${{ steps.trial.outputs.verdict }}
 
 runs:
   using: composite
@@ -59,17 +62,60 @@ runs:
         if [ -f "$REPORT" ]; then cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"; fi
         echo "status=$status" >> "$GITHUB_OUTPUT"
 
+    # Pull requests that share a label starting with "trial:" are solutions to one task. Forks are left
+    # out: this job may hold a token with write access, and a trial runs every solution's code.
+    - name: Hold a trial with the other pull requests for this task
+      id: trial
+      if: ${{ github.event.pull_request.number && !github.event.pull_request.head.repo.fork }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        TARGET: ${{ github.event.pull_request.base.ref }}
+        TITLE: ${{ github.event.pull_request.title }}
+        PR: ${{ github.event.pull_request.number }}
+        TRIAL: ${{ runner.temp }}/buzzard-trial.md
+      run: |
+        label=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels \
+          --jq '[.labels[].name | select(startswith("trial:"))][0] // ""') || { echo "::warning::Could not read the labels."; exit 0; }
+        if [ -z "$label" ]; then exit 0; fi
+        numbers=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base "$TARGET" --label "$label" --limit 50 \
+          --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number') \
+          || { echo "::warning::Could not list the pull requests."; exit 0; }
+        solutions=()
+        for number in $numbers; do
+          git fetch --quiet --no-tags origin "+refs/pull/$number/head:refs/heads/pr-$number"
+          solutions+=(--branch "pr-$number")
+        done
+        if [ "${#solutions[@]}" -lt 4 ]; then
+          echo "::notice::Only one open pull request has the label; a trial needs two."
+          exit 0
+        fi
+        status=0
+        env -u GH_TOKEN buzzard trial --yes --base "$BASE" "${solutions[@]}" --report-file "$TRIAL" -- "$TITLE" || status=$?
+        case "$status" in
+          0) verdict=winner ;;
+          1) verdict=no_winner ;;
+          3) verdict=hung_jury ;;
+          *) echo "::warning::The trial could not finish."; exit 0 ;;
+        esac
+        echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+        cat "$TRIAL" >> "$GITHUB_STEP_SUMMARY"
+
     - name: Comment on the pull request
       if: ${{ inputs.comment == 'true' && github.event.pull_request.number }}
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         REPORT: ${{ runner.temp }}/buzzard-verify.md
+        TRIAL: ${{ runner.temp }}/buzzard-trial.md
         PR: ${{ github.event.pull_request.number }}
       run: |
-        if [ -f "$REPORT" ]; then
-          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$REPORT" || echo "::warning::Could not post the comment (check the token's permissions)."
-        fi
+        for file in "$REPORT" "$TRIAL"; do
+          if [ -f "$file" ]; then
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$file" || echo "::warning::Could not post the comment (check the token's permissions)."
+          fi
+        done
 
     - name: Fail when the gate failed
       if: ${{ steps.gate.outputs.status != '0' }}

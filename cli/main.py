@@ -294,9 +294,12 @@ def gate_cmd(base, workspace, title, report_file, as_json):
 @click.option("--apply", "apply_winner", is_flag=True, help="Apply the winner's changes to your project.")
 @click.option("--demo", is_flag=True, help="Hold a real trial on a small built-in example; needs no agent or model.")
 @click.option("--list-agents", is_flag=True, help="Show which known agents are installed and signed in, then stop.")
+@click.option("--report-file", type=click.Path(dir_okay=False, path_type=Path), default=None,
+              help="Also write the verdict as a pull request comment (Markdown) to this file.")
 @click.option("--yes", is_flag=True, help="Do not ask before running the agents and the solutions' tests.")
 @click.option("--json", "as_json", is_flag=True, help="Print the result as JSON.")
-def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, apply_winner, demo, list_agents, yes, as_json):
+def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, apply_winner, demo, list_agents, report_file, yes,
+              as_json):
     """
     Put coding agents on trial: every solution's tests run against every other solution.
 
@@ -313,7 +316,7 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
     from agent.trial_agents import PRESETS, agent_status, parse_agents, trial_agents
     from verification.trial import DEFAULT_TASK, TrialError, apply_patch, trial_branches
     from verification.trial_demo import run_demo
-    from verification.trial_report import render_text, save_case
+    from verification.trial_report import render_markdown, render_text, save_case
 
     if list_agents:
         for name in PRESETS:
@@ -352,6 +355,8 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
                 raise TrialError("a trial needs at least two branches")
             result, directory = trial_branches(root, list(branches), base, task or DEFAULT_TASK, jobs, progress)
         case_file = save_case(result, directory)
+        if report_file is not None:
+            report_file.write_text(render_markdown(result), encoding="utf-8")
         applied = False
         if apply_winner and result.winner:
             apply_patch(root, result.patches[result.winner])
