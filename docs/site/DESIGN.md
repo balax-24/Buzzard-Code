@@ -19,6 +19,6 @@ The site and the HTML case files (`verification/trial_report.py`) share one look
 - **Space:** multiples of 4; sections 72 to 128px apart; content 1120px.
 - **Shape:** 6px corners, 1px borders, no shadows, no gradients, no glass.
 - **Motion:** one moment, the verdict stamp after the visitor decides. Off with reduced motion.
-- **Content rule:** results shown on the page come from `buzzard trial --demo`. No invented numbers, quotes or logos.
+- **Content rule:** results shown on the page come from `buzzard trial --demo`, `buzzard xray --demo` or published runs. No invented numbers, quotes or logos.
 
-Sections: opening and command, the case record, the jury, how a verdict is reached, agents, MCP, the agent itself, limits, install.
+Sections: opening and command, the case record, the jury, how a verdict is reached, X-ray, agents, MCP, the agent itself, limits, install.
