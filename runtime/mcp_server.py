@@ -4,6 +4,7 @@ MCP server (stdio): lets any MCP-capable coding agent use Buzzard's completion g
 Tools:
 - `verify_changes`: runs the completion gate on the project's changes and returns the Evidence Report.
 - `check_test_integrity`: reports existing tests that the changes removed, skipped or weakened.
+- `xray_changes`: calls the old and the new code with the same inputs and lists every different answer.
 - `trial_branches`: judges two or more branches by cross-examination.
 
 The project folder is fixed when the server starts; no tool accepts a path. Each request is
@@ -88,6 +89,14 @@ def _trial_branches(workspace: Path, arguments: Dict[str, Any]) -> str:
     return f"{render_text(result)}\n\nCase file: {save_case(result, directory)}"
 
 
+def _xray_changes(workspace: Path, arguments: Dict[str, Any]) -> str:
+    from verification.xray import run_xray
+    from verification.xray_report import render_text
+
+    result, _ = run_xray(workspace, _text(arguments, "revisions"), only=_text(arguments, "function"))
+    return render_text(result)
+
+
 _TASK = {"type": "string", "description": "What the change is for. A bug-fix task also checks that a test failed before the fix."}
 # Running tests executes project code, so those tools are not marked read-only
 _RUNS_TESTS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -110,6 +119,17 @@ TOOLS: Dict[str, McpTool] = {
         }},
         {"title": "Check for weakened tests", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True,
          "openWorldHint": False}, _check_test_integrity),
+    "xray_changes": McpTool(
+        "Find out what a change to Python code really does. Calls the old and the new version of every affected function, "
+        "including callers in files the diff does not touch, with the same inputs (from the tests, their variations and "
+        "type hints) and lists the inputs that get a different answer. Call it after a refactoring, or to describe a "
+        "change to the user with real examples.",
+        {"type": "object", "additionalProperties": False, "properties": {
+            "revisions": {"type": "string", "description": "A branch (everything since it was left) or OLD..NEW. "
+                                                           "Leave out to compare the last commit with the current files."},
+            "function": {"type": "string", "description": "Examine only this function (name, or Class.method)."},
+        }},
+        {"title": "X-ray a change", **_RUNS_TESTS}, _xray_changes),
     "trial_branches": McpTool(
         "Judge two or more branches that solve the same task. Runs the completion gate on each, the original tests on "
         "each, and each branch's tests against the others, then returns a winner or the exact tests they disagree on.",

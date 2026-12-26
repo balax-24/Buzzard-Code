@@ -100,10 +100,32 @@ def build_evidence_report(verification: Any, workspace: str, approved: int, deni
         else:
             lines.append(f"- ○ Test integrity: not checked ({integrity.get('reason') or 'unknown reason'})")
 
+    xray = getattr(verification, "xray", None)
+    if isinstance(xray, dict):
+        lines.append(f"- {_xray_text(xray)}")
+
     lint_status = getattr(verification, "lint_status", "not configured")
     lint_mark = {"passed": "✓", "issues found": "⚠"}.get(lint_status, "○")
     lines.append(f"- {lint_mark} Lint: {lint_status}")
     return "\n".join(lines)
+
+
+def _xray_text(xray: dict) -> str:
+    """Renders the gate's X-ray record; see verification/xray.py."""
+    findings = xray.get("findings") or []
+    different = [finding for finding in findings if finding.get("different")]
+    if different:
+        examples = [(finding, finding["examples"][0]) for finding in different[:3]]
+        shown = "; ".join(f"`{example['call']}` was `{example['before']}`, now `{example['after']}`" for _, example in examples)
+        more = f"; and {len(different) - 3} more" if len(different) > 3 else ""
+        return f"⚠ X-ray: {len(different)} function{'s' * (len(different) != 1)} answer differently: {shown}{more}"
+    if findings:
+        skipped = len(xray.get("skipped") or [])
+        rest = f"; {skipped} not compared" if skipped else ""
+        return (f"✓ X-ray: old and new code gave the same answers to {xray.get('inputs')} inputs "
+                f"({len(findings)} function{'s' * (len(findings) != 1)}{rest})")
+    reasons = [item.get("reason") for item in xray.get("skipped") or []]
+    return f"○ X-ray: not checked ({xray.get('note') or next(iter(reasons), None) or 'unknown reason'})"
 
 
 def _coverage_mark(coverage: dict) -> str:

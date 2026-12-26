@@ -374,6 +374,75 @@ def trial_cmd(task, agents, branches, base, workspace, jobs, agent_timeout, appl
             click.echo(f"Applied {result.winner}'s changes to your project.")
     raise click.exceptions.Exit({"winner": 0, "hung_jury": 3}.get(result.verdict, 1))
 
+@main.command(name="xray")
+@click.argument("revisions", required=False)
+@click.option("--function", "only", default=None, help="Examine only this function (name, or Class.method).")
+@click.option("--inputs", type=click.IntRange(10, 5000), default=300, show_default=True, help="Inputs tried per function, at most.")
+@click.option("--expect-same", is_flag=True, help="Exit with 1 when any answer differs, for example to guard a refactoring in CI.")
+@click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
+              help="Project folder (defaults to the current directory).")
+@click.option("--record-timeout", type=click.IntRange(5, 3600), default=180, show_default=True,
+              help="Seconds the tests may run while their inputs are recorded.")
+@click.option("--demo", is_flag=True, help="X-ray a small built-in example; needs no project or model.")
+@click.option("--report-file", type=click.Path(dir_okay=False, path_type=Path), default=None,
+              help="Also write the result as a pull request comment (Markdown) to this file.")
+@click.option("--yes", is_flag=True, help="Do not ask before running the project's code.")
+@click.option("--json", "as_json", is_flag=True, help="Print the result as JSON.")
+def xray_cmd(revisions, only, inputs, expect_same, workspace, record_timeout, demo, report_file, yes, as_json):
+    """
+    See what a change really does: call the old and the new Python code with the same inputs.
+
+    REVISIONS is empty (last commit against your current files), a branch (everything since you left it),
+    or OLD..NEW. Inputs come from your tests, their variations and type hints. No model takes part.
+    Exit codes: 0 done, 1 a difference with --expect-same, 2 could not run or compare anything.
+
+    \b
+    buzzard xray --demo
+    buzzard xray
+    buzzard xray main
+    buzzard xray fix-a..fix-b
+    """
+    import json as json_module
+    from verification.xray import XrayError, run_xray
+    from verification.xray_demo import run_demo
+    from verification.xray_report import render_markdown, render_text, save_report
+
+    if demo and (revisions or only):
+        raise click.UsageError("--demo uses its own project; leave out REVISIONS and --function.")
+
+    def progress(message: str) -> None:
+        click.secho(f"  {message}", fg="bright_black", err=True)
+
+    change = ""
+    try:
+        if demo:
+            result, directory, change = run_demo(progress)
+        else:
+            if not yes:
+                click.echo("This runs the project's tests, then calls the affected functions with many inputs, some made up.\n"
+                           "Writing files, starting programs and using the network are refused during those calls. That prevents\n"
+                           "accidents in Python code, but it is not a sandbox.", err=True)
+                click.confirm("Continue?", abort=True, err=True)
+            result, directory = run_xray(workspace or Path.cwd(), revisions, inputs, only, float(record_timeout), progress)
+        page = save_report(result, directory, change)
+        if report_file is not None:
+            report_file.write_text(render_markdown(result), encoding="utf-8")
+    except XrayError as error:
+        click.secho(f"The X-ray could not finish: {error}", fg="red", err=True)
+        raise click.exceptions.Exit(2)
+    if as_json:
+        click.echo(json_module.dumps({**result.to_dict(), "report": str(page)}, indent=2))
+    else:
+        click.echo(err=True)
+        if change:
+            click.echo(f'The change says: "{change}"\n')
+        click.echo(render_text(result, colour=True))
+        click.echo(f"\nReport: {page}")
+    if result.status == "different" and expect_same:
+        raise click.exceptions.Exit(1)
+    if result.status == "not_checked" and result.skipped:
+        raise click.exceptions.Exit(2)
+
 @main.command(name="mcp")
 @click.option("--workspace", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
               help="The only project the server works on (defaults to the current directory).")

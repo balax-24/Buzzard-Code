@@ -68,6 +68,7 @@ class CodingVerificationResult:
     reproduction: Optional[Dict[str, Any]] = None
     mutation: Optional[Dict[str, Any]] = None
     test_integrity: Optional[Dict[str, Any]] = None
+    xray: Optional[Dict[str, Any]] = None
 
 
 _EDIT_REQUEST = re.compile(
@@ -451,7 +452,50 @@ class CodingVerifier:
         result = self._verify_task(task_goal, auto_run_tests)
         if not result.passed or not task_requires_edits(task_goal):
             return result
-        return self._apply_integrity_check(result)
+        result = self._apply_integrity_check(result)
+        return self._apply_xray(result, task_goal) if result.passed else result
+
+    def _apply_xray(self, result: CodingVerificationResult, task_goal: str) -> CodingVerificationResult:
+        """
+        Records which inputs get a different answer from the changed Python code (see xray.py). By default
+        only for tasks that promise the same behaviour; "require" rejects such a task when an answer differs.
+        """
+        from verification import xray  # xray imports this module
+        from verification.xray_report import describe_difference
+
+        workspace = Path(self.workspace).resolve()
+        mode, problem = xray.xray_mode(load_project_settings(workspace))
+        same_expected = xray.promises_same_behaviour(task_goal)
+        if mode == "off" or (mode in ("auto", "require") and not same_expected):
+            return result
+        if not any(path.endswith(".py") for path in list_changed_files(workspace)):
+            return result
+
+        def skipped(reason: str) -> CodingVerificationResult:
+            result.xray = {"status": "not_checked", "note": reason}
+            return result
+
+        if problem:
+            return skipped(problem)
+        if result.test_environment.startswith("Docker"):
+            return skipped("tests ran in Docker; the X-ray runs on the host only")
+        if self.command_approver is not None and not self.command_approver("buzzard xray --yes"):
+            return skipped("running the old and the new code was not approved")
+        try:
+            examined, _ = xray.run_xray(workspace, inputs=xray.GATE_INPUTS, record_timeout=xray.GATE_RECORD_SECONDS)
+        except xray.XrayError as error:
+            return skipped(str(error)[:300])
+        result.xray = examined.to_dict()
+        if mode == "require" and examined.different:
+            result.passed = False
+            result.requires_action = True
+            result.message = (
+                "COMPLETION GATE REJECTED: The tests pass, but this task promises the same behaviour and some answers "
+                "changed (xray is \"require\"):\n"
+                + "\n".join(f"- {describe_difference(finding)}" for finding in examined.different[:10])
+                + "\nRestore the old behaviour, then complete again."
+            )
+        return result
 
     def _apply_integrity_check(self, result: CodingVerificationResult) -> CodingVerificationResult:
         """Records whether the change weakened existing tests; rejects only in "require" mode."""

@@ -25,6 +25,7 @@
 ## Contents
 
 - [Put your coding agents on trial](#put-your-coding-agents-on-trial)
+- [X-ray a change](#x-ray-a-change)
 - [Use the gate from another agent (MCP)](#use-the-gate-from-another-agent-mcp)
 - [Why Buzzard exists](#why-buzzard-exists)
 - [See it work](#see-it-work)
@@ -101,6 +102,43 @@ Every trial saves a self-contained HTML case file you can attach to a pull reque
 
 **Limits:** agreement is evidence, not proof. Cross-examination works with pytest, Jest, Vitest, Node's built-in test runner and `go test`; in other projects the gate decides alone. JavaScript projects need their packages installed first, and npm workspaces and test commands with several steps (`tsc && jest`) are not supported yet. Worktrees are not a sandbox: agents and tests run as you, and Buzzard lists them and asks first. Claude Code, Codex and Buzzard have been run for real, on Windows; the built-in Gemini CLI and OpenCode commands have not, so one may need replacing with your own.
 
+## X-ray a change
+
+A diff shows which lines changed. **`buzzard xray` shows which answers changed.** It calls the old and the new version of your Python code with the same inputs and lists every one that comes out differently.
+
+```bash
+uvx buzzard-code xray --demo
+```
+
+The demo is a small tidy-up described as "No change in behaviour, all tests pass". The tests do pass. Shortened output:
+
+```text
+2 FUNCTIONS BEHAVE DIFFERENTLY
+
+≠ shipping.py:7 shipping_fee  (changed)
+  1 of 111 inputs gets a different answer; none of these inputs is in your tests
+    shipping_fee(subtotal=5000)
+      before  0
+      after   499
+
+≠ checkout.py:4 order_total  (its own code did not change; it uses shipping_fee)
+```
+
+One `>=` became `>`, so an order of exactly $50 now pays for shipping. The second finding is in a file that the diff never touches.
+
+```bash
+buzzard xray                   # your uncommitted changes
+buzzard xray main              # everything since you left main
+buzzard xray fix-a..fix-b      # two versions against each other
+buzzard xray --expect-same     # exit 1 when any answer differs, for refactorings in CI
+```
+
+1. **Where inputs come from:** your tests run once to record what they really pass to the affected functions. Buzzard varies those inputs, adds numbers and texts that the code itself mentions, and uses type hints where no test exists. No model takes part.
+2. **What counts as an answer:** the return value, the type of an exception, changed arguments, printed text, and never finishing. Every difference must repeat in fresh processes before it is reported.
+3. **At the gate:** when you ask Buzzard's agent for a refactoring, the Evidence Report includes an X-ray. Set `"xray": "require"` in `.buzzard/project.json` to reject a refactoring that changes answers, or `"on"` to X-ray every Python change.
+
+**Limits:** Python only, and only functions that exist in both versions. "No difference found" covers the inputs that were tried, nothing more. A difference may be exactly what you wanted; you decide. During the made-up calls, writing files, starting programs and using the network are refused, and the environment holds no credentials. That prevents accidents in Python code, but it is not a sandbox, and C extensions can get around it. Functions that need those things are listed as not compared.
+
 ## Use the gate from another agent (MCP)
 
 `buzzard mcp` is an MCP server, so another coding agent can check its work before it says "done":
@@ -117,6 +155,7 @@ In Claude Code: `claude mcp add buzzard -- uvx buzzard-code mcp`
 |---|---|
 | `verify_changes` | Runs the completion gate and returns PASSED or REJECTED with the Evidence Report |
 | `check_test_integrity` | Lists existing tests the changes removed, skipped or weakened; runs nothing |
+| `xray_changes` | Lists the inputs that get a different answer from the changed Python code |
 | `trial_branches` | Holds a trial between branches |
 
 The server works on one folder, chosen when it starts (`--workspace`), and no tool accepts a path.
@@ -220,6 +259,7 @@ The two highlighted boxes are deterministic code. The model cannot talk its way 
 - Optional session approval, for file edits or one exact command. Commands with shell operators, dangerous patterns and MCP calls always ask
 - Evidence Report after each task: tests run, files changed, approvals given and what was not checked, plus a warning when no test changed
 - Test integrity: the report names existing tests that a change removed, skipped or left with fewer assertions; `test_integrity` can make the gate reject them
+- X-ray for refactorings: old and new Python code get the same inputs, and the report shows any answer that changed; `xray` can make the gate reject them
 - Lint results from the project's Ruff or ESLint setup, reported without blocking
 - `/plan` mode: edits and commands are refused in code
 - `/undo` for the agent's file edits, which refuses if you changed the file afterwards
@@ -412,7 +452,7 @@ Nothing is approved unless a flag allows it. Exit code 0 means the task complete
 | `BUZZARD_FALLBACK_MODELS` | Comma-separated backup models, tried in order |
 | `BUZZARD_TEST_TIMEOUT` | Seconds the gate waits for tests (default 300) |
 | `BUZZARD_BUDGET_USD` | Stop a task when estimated session cost reaches this amount |
-| `.buzzard/project.json` | Per-project `test_command` and `test_timeout` (the command still needs approval), plus `coverage` (`auto`/`off`), `reproduce_first` (`warn`/`require`/`off`), `mutation_check` (`off`/`warn`/`require`) `mutation_max`, and `test_integrity` (`warn`/`require`/`off`) |
+| `.buzzard/project.json` | Per-project `test_command` and `test_timeout` (the command still needs approval), plus `coverage` (`auto`/`off`), `reproduce_first` (`warn`/`require`/`off`), `xray` (`auto`/`on`/`require`/`off`), `mutation_check` (`off`/`warn`/`require`) `mutation_max`, and `test_integrity` (`warn`/`require`/`off`) |
 | `task_budget` in your config | Limits for a coding task: `max_tokens`, `max_usd`, `max_minutes`, `max_turns` |
 | `model.subagent` in your config | A different `provider/model` for subagents |
 | `model.prompt_caching` in your config | `false` turns off Anthropic prompt caching |

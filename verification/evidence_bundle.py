@@ -148,6 +148,7 @@ def create_evidence_bundle(
         "changed_line_coverage": getattr(verification, "changed_line_coverage", None),
         "reproduction": getattr(verification, "reproduction", None),
         "mutation": getattr(verification, "mutation", None),
+        "xray": getattr(verification, "xray", None),
     }
     bundle: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
